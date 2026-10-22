@@ -1,25 +1,16 @@
-
 <script setup>
-import { ref } from 'vue';
+import { Head } from '@inertiajs/vue3';
+import DataellaShell from '../Components/DataellaShell.vue';
 
-const mensaje = ref('La conexión entre Laravel, Vue e Inertia funciona.');
-
+const props = defineProps({
+  activeModule: {
+    type: String,
+    default: 'dashboard',
+  },
+});
 </script>
 
 <template>
-    <main class="min-h-screen bg-slate-100 p-8 text-slate-900">
-        <section class="mx-auto max-w-3xl rounded-xl bg-white p-8 shadow">
-            <h1 class="text-3xl font-bold">
-                Dataella
-            </h1>
-
-            <p class="mt-4 text-lg">
-                {{ mensaje }}
-            </p>
-
-            <p class="mt-2 text-sm text-slate-500">
-                Entorno local de desarrollo
-            </p>
-        </section>
-    </main>
+  <Head title="Portal Empresarial - DATAella" />
+  <DataellaShell :initial-module="activeModule" />
 </template>
