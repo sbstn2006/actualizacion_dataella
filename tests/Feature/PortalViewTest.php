@@ -32,6 +32,15 @@ class PortalViewTest extends TestCase
     public function test_portal_home_screen_can_be_rendered(): void
     {
         $user = User::factory()->active()->create();
+        $module = Module::factory()->create([
+            'code' => 'proyectos-dataella',
+            'name' => 'Proyectos Dataella',
+        ]);
+        $inactiveModule = Module::factory()->create([
+            'code' => 'modulo-inactivo',
+            'name' => 'Módulo inactivo',
+            'status' => RecordStatus::Inactive->value,
+        ]);
 
         $response = $this->actingAs($user)->get('/');
 
@@ -39,6 +48,12 @@ class PortalViewTest extends TestCase
         $response->assertSee('Dataella');
         $response->assertDontSee('Euroetika S.A.S.');
         $response->assertDontSee('Registro de demostración');
+        $response->assertInertia(fn ($page) => $page
+            ->component('Inicio')
+            ->where('moduleCatalog.0.code', $inactiveModule->code)
+            ->where('moduleCatalog.0.isActive', false)
+            ->where('moduleCatalog.1.code', $module->code)
+            ->where('moduleCatalog.1.isAvailable', false));
     }
 
     /**

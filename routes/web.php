@@ -216,9 +216,26 @@ Route::middleware(['auth', 'user.active'])->group(function () {
             }
         }
 
+        $availableModuleIds = array_map(
+            static fn (array $module): int => (int) $module['id'],
+            $availableModules,
+        );
+        $moduleCatalog = Module::query()
+            ->orderBy('name')
+            ->get(['id', 'name', 'code', 'status'])
+            ->map(static fn (Module $module): array => [
+                'id' => (int) $module->getKey(),
+                'name' => $module->name,
+                'code' => $module->code,
+                'isActive' => $module->status === RecordStatus::Active,
+                'isAvailable' => in_array((int) $module->getKey(), $availableModuleIds, true),
+            ])
+            ->all();
+
         return Inertia::render('Inicio', [
             'activeModule' => 'dashboard',
             'availableModules' => $availableModules,
+            'moduleCatalog' => $moduleCatalog,
         ]);
     })->name('home');
 

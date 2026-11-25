@@ -117,7 +117,9 @@ Las identidades del sistema son `dataella_employee`, `company_employee` y `white
 - Administrador de empresa
 - Usuario operativo
 
-Los permisos se definen en `SystemPermissionCode` y se asignan a esos roles. Las verificaciones de capacidades y alcances ocurren en backend. La cartera comercial y el alcance administrativo limitan las empresas que cada identidad puede gestionar.
+Los permisos se definen en `SystemPermissionCode` y se asignan a esos roles. Los roles no forman una jerarquía: Administrador DATAella no hereda los permisos exclusivos de Root. Las verificaciones de capacidades y alcances ocurren en backend. La cartera comercial y el alcance administrativo limitan las empresas que cada identidad puede gestionar.
+
+La guía paso a paso de roles, alcance empresarial y bootstrap del primer Root está en [RBAC-ROLES-Y-ACCESOS.md](./RBAC-ROLES-Y-ACCESOS.md).
 
 La tabla de empresas actual (`companies`) no se relaciona automáticamente con el campo legacy `users.idEmpresa`. No asignar `company_id`, roles o permisos por coincidencia de IDs, nombres o emails.
 
@@ -141,7 +143,7 @@ El alcance temporal no omite cobertura contractual ni asignaciones individuales.
 
 ## 10. Flujo de autorización de módulos
 
-La página de inicio muestra solo módulos con asignación individual y cobertura vigentes. Al abrir `/modulo/{code}`, Laravel valida que:
+El dashboard conserva las tarjetas visuales de los módulos legacy y también muestra las entradas existentes del catálogo RBAC. Los no autorizados aparecen bloqueados; los que no tengan una entrada de catálogo se identifican como pendientes de configuración. Actualmente no hay una pantalla para crear módulos: `/admin/rbac/catalog` es de solo lectura y gestiona roles y permisos. Esto no concede acceso. Al abrir `/modulo/{code}`, Laravel valida que:
 
 1. La identidad sea un usuario de empresa.
 2. El módulo exista y esté activo.
