@@ -114,4 +114,26 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Authentication Throttling
+    |--------------------------------------------------------------------------
+    |
+    | Password attempts are limited per normalized email and IP. OTP issuance
+    | is limited per user and IP to protect the existing login-triggered flow.
+    |
+    */
+
+    'login_throttle' => [
+        'max_attempts' => (int) env('AUTH_LOGIN_MAX_ATTEMPTS', 5),
+        'decay_seconds' => (int) env('AUTH_LOGIN_DECAY_SECONDS', 60),
+    ],
+
+    'otp_issue_throttle' => [
+        'cooldown_seconds' => (int) env('AUTH_OTP_ISSUE_COOLDOWN_SECONDS', 60),
+        'max_attempts' => (int) env('AUTH_OTP_ISSUE_MAX_ATTEMPTS', 3),
+        'decay_seconds' => (int) env('AUTH_OTP_ISSUE_DECAY_SECONDS', 900),
+        'ip_max_attempts' => (int) env('AUTH_OTP_ISSUE_IP_MAX_ATTEMPTS', 10),
+    ],
+
 ];

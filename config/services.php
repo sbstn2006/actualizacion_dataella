@@ -35,4 +35,29 @@ return [
         ],
     ],
 
+    'masterbase' => [
+        'base_url' => 'https://api2023.masterbase.com/UniqueMail/v3',
+        'client' => env('MASTERBASE_CLIENT'),
+        'username' => env('MASTERBASE_USERNAME'),
+        'password' => env('MASTERBASE_PASSWORD'),
+        'from_name' => env('MASTERBASE_FROM_NAME', 'DataElla'),
+        'from_email' => env('MASTERBASE_FROM_EMAIL'),
+        'timeout' => (int) env('MASTERBASE_TIMEOUT_SECONDS', 10),
+    ],
+
+    'inalambria' => [
+        'base_url' => env('INALAMBRIA_BASE_URL', 'https://rest.inalambria.com'),
+        'username' => env('INALAMBRIA_USERNAME'),
+        'password' => env('INALAMBRIA_PASSWORD'),
+        'connect_timeout' => 3,
+        'timeout' => 10,
+    ],
+
+    'phone_verification' => [
+        'driver' => env('PHONE_VERIFICATION_DRIVER'),
+        'inalambria_enabled' => env('INALAMBRIA_SMS_ENABLED', false),
+    ],
+
+    'otp_email_driver' => env('OTP_EMAIL_DRIVER'),
+
 ];

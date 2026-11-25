@@ -1,29 +1,24 @@
 <script setup>
 import { ref } from 'vue';
-import { router, Head } from '@inertiajs/vue3';
+import { useForm, Head } from '@inertiajs/vue3';
 import Icon from '../../Components/Icon.vue';
 
-const DEMO_EMAIL = 'demo@dataella.com';
-const DEMO_PASSWORD = 'dataella123';
+// useForm de Inertia gestiona el estado, los errores y el loading automáticamente
+const form = useForm({
+  email: '',
+  password: '',
+  remember: false,
+});
 
-const email = ref(DEMO_EMAIL);
-const password = ref(DEMO_PASSWORD);
 const showPassword = ref(false);
-const error = ref('');
-const loading = ref(false);
 
 function handleSubmit() {
-  error.value = '';
-  loading.value = true;
-
-  setTimeout(() => {
-    loading.value = false;
-    if (email.value.trim().toLowerCase() === DEMO_EMAIL && password.value === DEMO_PASSWORD) {
-      router.visit('/');
-    } else {
-      error.value = 'Credenciales no válidas. Utiliza las credenciales de demostración indicadas abajo.';
-    }
-  }, 400);
+  form.post('/login', {
+    onError: () => {
+      // Si hay error de contraseña, la limpiamos por seguridad
+      form.reset('password');
+    },
+  });
 }
 </script>
 
@@ -55,33 +50,41 @@ function handleSubmit() {
             Inicio de sesión
           </h1>
           <p class="mt-1 text-sm text-[#8d8d8d]">
-            Ingresa para explorar el dashboard DATAella.
+            Ingresa tus credenciales y confirma el código solicitado para tu correo.
           </p>
         </div>
 
         <form class="flex flex-col gap-5" @submit.prevent="handleSubmit">
           <!-- Email Field -->
-          <label class="flex items-center gap-3 border-b border-[#cfcfcf] pb-2 text-sm text-[#9a9a9a] focus-within:border-[#790000] transition-colors">
+          <label
+            class="flex items-center gap-3 border-b pb-2 text-sm transition-colors"
+            :class="form.errors.email ? 'border-rose-400' : 'border-[#cfcfcf] focus-within:border-[#790000]'"
+          >
             <Icon name="Mail" class="size-4 shrink-0 text-[#790000]" />
             <span class="sr-only">Correo electrónico</span>
             <input
-              v-model="email"
+              v-model="form.email"
               class="w-full bg-transparent text-[#333] outline-none placeholder:text-[#a0a0a0] text-sm"
               type="email"
               placeholder="Correo electrónico"
+              autocomplete="email"
               required
             />
           </label>
 
           <!-- Password Field -->
-          <label class="flex items-center gap-3 border-b border-[#cfcfcf] pb-2 text-sm text-[#9a9a9a] focus-within:border-[#790000] transition-colors">
+          <label
+            class="flex items-center gap-3 border-b pb-2 text-sm transition-colors"
+            :class="form.errors.email || form.errors.password ? 'border-rose-400' : 'border-[#cfcfcf] focus-within:border-[#790000]'"
+          >
             <Icon name="LockKeyhole" class="size-4 shrink-0 text-[#790000]" />
             <span class="sr-only">Contraseña</span>
             <input
-              v-model="password"
+              v-model="form.password"
               class="w-full bg-transparent text-[#333] outline-none placeholder:text-[#a0a0a0] text-sm"
               :type="showPassword ? 'text' : 'password'"
               placeholder="Contraseña"
+              autocomplete="current-password"
               required
             />
             <button
@@ -94,34 +97,32 @@ function handleSubmit() {
             </button>
           </label>
 
-          <!-- Error Alert -->
-          <p v-if="error" role="alert" class="rounded bg-rose-50 p-2 text-xs font-medium text-[#790000] border border-rose-200">
-            {{ error }}
+          <!-- Error Alert (errores enviados por Laravel vía Inertia) -->
+          <p
+            v-if="form.errors.email"
+            role="alert"
+            class="rounded bg-rose-50 p-2 text-xs font-medium text-[#790000] border border-rose-200"
+          >
+            {{ form.errors.email }}
           </p>
 
           <!-- Submit Button -->
           <button
-            class="mt-2 flex items-center justify-center gap-2 bg-[#790000] px-5 py-3 text-xs font-bold uppercase tracking-wide text-white transition-colors hover:bg-[#5f0000] shadow-sm active:scale-[0.99]"
+            class="mt-2 flex items-center justify-center gap-2 bg-[#790000] px-5 py-3 text-xs font-bold uppercase tracking-wide text-white transition-colors hover:bg-[#5f0000] shadow-sm active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed"
             type="submit"
-            :disabled="loading"
+            :disabled="form.processing"
           >
-            <span v-if="loading" class="size-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-            <span>{{ loading ? 'Verificando...' : 'Ingresar al Portal' }}</span>
+            <span
+              v-if="form.processing"
+              class="size-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"
+            />
+            <span>{{ form.processing ? 'Verificando...' : 'Ingresar al Portal' }}</span>
           </button>
         </form>
-
-        <!-- Demo Credentials Box -->
-        <div class="mt-6 border-t border-[#eeeeee] pt-4 text-xs text-[#777]">
-          <p class="font-bold text-[#555] uppercase tracking-wider text-[10px]">Acceso de demostración</p>
-          <div class="mt-2 space-y-1 rounded bg-[#f8fafc] p-2.5 border border-[#e2e8f0]">
-            <p>Correo: <span class="font-mono font-bold text-[#790000]">{{ DEMO_EMAIL }}</span></p>
-            <p>Contraseña: <span class="font-mono font-bold text-[#790000]">{{ DEMO_PASSWORD }}</span></p>
-          </div>
-        </div>
       </div>
 
       <p class="mt-6 text-center text-xs text-white/60">
-        DATAella · Presentación visual del sistema modernizado
+        DATAella &copy; Portal Empresarial
       </p>
     </section>
   </main>

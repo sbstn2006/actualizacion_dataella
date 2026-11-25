@@ -30,7 +30,18 @@ class UserFactory extends Factory
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
+            'idEstado' => User::INACTIVE_STATE_ID,
         ];
+    }
+
+    /**
+     * Indicate that the user account is active.
+     */
+    public function active(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'idEstado' => User::ACTIVE_STATE_ID,
+        ]);
     }
 
     /**

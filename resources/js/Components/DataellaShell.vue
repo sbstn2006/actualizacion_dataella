@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed } from 'vue';
-import { router } from '@inertiajs/vue3';
+import { Link, router, usePage } from '@inertiajs/vue3';
 import Icon from './Icon.vue';
 import DashboardHero from './DashboardHero.vue';
 import ModuleCard from './ModuleCard.vue';
@@ -13,6 +13,31 @@ const props = defineProps({
     default: 'dashboard',
   },
 });
+
+// Usuario autenticado compartido por Laravel vía Inertia
+const page = usePage();
+const authUser = computed(() => page.props.auth?.user ?? null);
+
+// Iniciales del nombre para el avatar
+const userInitials = computed(() => {
+  const name = authUser.value?.name ?? '';
+  return name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((n) => n[0].toUpperCase())
+    .join('');
+});
+
+// Nombre corto para mostrar en el header
+const userName = computed(() => authUser.value?.name ?? 'Usuario');
+const userEmail = computed(() => authUser.value?.email ?? '');
+const isSupportUser = computed(() => authUser.value?.canOpenSupportSessions ?? false);
+const isUserAdminPage = computed(() => page.url?.startsWith('/admin/users') ?? false);
+const isCompanyAdminPage = computed(() => page.url?.startsWith('/admin/companies') ?? false);
+const isContractAdminPage = computed(() => page.url?.includes('/contracts') ?? false);
+const isUserAccessPage = computed(() => page.url?.includes('/user-access') ?? false);
+const isSupportSessionsPage = computed(() => page.url?.startsWith('/support/sessions') ?? false);
 
 const sections = [
   {
@@ -29,7 +54,6 @@ const sections = [
       { label: 'Cliente', icon: 'Building2', key: 'cliente' },
       { label: 'Catálogo', icon: 'Blocks', key: 'catalogo' },
       { label: 'cliente personalizado', icon: 'ContactRound', key: 'cliente-personalizado' },
-      { label: 'Usuario', icon: 'UsersRound', key: 'usuario' },
       { label: 'Orden De Compra', icon: 'ShoppingCart', key: 'orden-de-compra' },
       { label: 'Dashboard', icon: 'LayoutDashboard', key: 'dashboard' },
       { label: 'Presupuesto', icon: 'FileText', key: 'presupuesto' },
@@ -39,6 +63,12 @@ const sections = [
     ],
   },
 ];
+const navigationSections = computed(() => isSupportUser.value
+  ? [...sections, {
+      label: 'SOPORTE',
+      items: [{ label: 'Accesos temporales', icon: 'Eye', key: 'support-sessions' }],
+    }]
+  : sections);
 
 const collapsed = ref(false);
 const mobileOpen = ref(false);
@@ -62,17 +92,34 @@ const activeItem = computed(() => {
     .find((item) => (item.key ?? item.label) === active.value) || { label: 'Dashboard', key: 'dashboard' };
 });
 
-const activeLabel = computed(() => activeItem.value.label);
-const isDashboard = computed(() => active.value === 'dashboard');
+const activeLabel = computed(() => {
+  if (isUserAdminPage.value) return 'Usuarios internos';
+  if (isUserAccessPage.value) return 'Usuarios y accesos';
+  if (isContractAdminPage.value) return 'Contratos y cobertura';
+  if (isSupportSessionsPage.value) return 'Accesos temporales';
+  if (isCompanyAdminPage.value) return 'Empresas';
+
+  return activeItem.value.label;
+});
+const isDashboard = computed(() => active.value === 'dashboard'
+  && !isUserAdminPage.value
+  && !isCompanyAdminPage.value
+  && !isUserAccessPage.value
+  && !isContractAdminPage.value);
 
 function navigate(key, label) {
+  if (key === 'support-sessions') {
+    router.visit('/support/sessions');
+    return;
+  }
+
   active.value = key;
   mobileOpen.value = false;
   userMenuOpen.value = false;
 }
 
 function handleLogout() {
-  router.visit('/login');
+  router.post('/logout');
 }
 
 // Module Fields Dictionary (from v0)
@@ -198,7 +245,7 @@ const isWide = computed(() => currentFields.value.length > 8);
           <div v-if="!collapsed" class="min-w-0">
             <p class="truncate text-[17px] font-bold tracking-tight">DATAella</p>
             <p class="truncate text-[10px] font-medium uppercase tracking-[0.17em] text-[#8aa5bd]">
-              Gerente de Negocios
+              {{ userName }}
             </p>
           </div>
         </div>
@@ -214,7 +261,7 @@ const isWide = computed(() => currentFields.value.length > 8);
 
       <!-- Navigation Items -->
       <nav class="flex-1 overflow-y-auto px-3 py-5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-        <div v-for="section in sections" :key="section.label" class="mb-6">
+        <div v-for="section in navigationSections" :key="section.label" class="mb-6">
           <p
             v-if="!collapsed"
             class="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.15em] text-[#7795ad]"
@@ -251,6 +298,71 @@ const isWide = computed(() => currentFields.value.length > 8);
             </button>
           </div>
         </div>
+        <Link
+          v-if="authUser?.canManageDataellaUsers"
+          href="/admin/users"
+          :title="collapsed ? 'Usuarios internos' : undefined"
+          :class="[
+            'group mt-2 flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-[13px] font-medium transition-colors',
+            isUserAdminPage
+              ? 'bg-[#1c4d6f] text-white shadow-sm'
+              : 'text-[#b6c8d7] hover:bg-white/10 hover:text-white',
+            collapsed && 'justify-center px-0'
+          ]"
+          @click="mobileOpen = false"
+        >
+          <Icon
+            name="UsersRound"
+            :class="[
+              'size-[17px] shrink-0',
+              isUserAdminPage ? 'text-[#4ce0d3]' : 'text-[#83a2b9] group-hover:text-[#d5e9f1]'
+            ]"
+          />
+          <span v-if="!collapsed" class="min-w-0 flex-1 truncate">Usuarios internos</span>
+        </Link>
+        <Link
+          v-if="authUser?.canViewCompanies"
+          href="/admin/companies"
+          :title="collapsed ? 'Empresas' : undefined"
+          :class="[
+            'group mt-2 flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-[13px] font-medium transition-colors',
+            isCompanyAdminPage
+              ? 'bg-[#1c4d6f] text-white shadow-sm'
+              : 'text-[#b6c8d7] hover:bg-white/10 hover:text-white',
+            collapsed && 'justify-center px-0'
+          ]"
+          @click="mobileOpen = false"
+        >
+          <Icon
+            name="Building2"
+            :class="[
+              'size-[17px] shrink-0',
+              isCompanyAdminPage ? 'text-[#4ce0d3]' : 'text-[#83a2b9] group-hover:text-[#d5e9f1]'
+            ]"
+          />
+          <span v-if="!collapsed" class="min-w-0 flex-1 truncate">Empresas</span>
+        </Link>
+        <Link
+          v-if="authUser?.canManageUserAssignments && authUser?.companyId"
+          :href="`/admin/companies/${authUser.companyId}/user-access`"
+          :title="collapsed ? 'Usuarios y accesos' : undefined"
+          :class="[
+            'group mt-2 flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-[13px] font-medium transition-colors',
+            isUserAccessPage
+              ? 'bg-[#1c4d6f] text-white shadow-sm'
+              : 'text-[#b6c8d7] hover:bg-white/10 hover:text-white',
+            collapsed && 'justify-center px-0'
+          ]"
+        >
+          <Icon
+            name="Users"
+            :class="[
+              'size-[17px] shrink-0',
+              isUserAccessPage ? 'text-[#4ce0d3]' : 'text-[#83a2b9] group-hover:text-[#d5e9f1]'
+            ]"
+          />
+          <span v-if="!collapsed" class="min-w-0 flex-1 truncate">Usuarios y accesos</span>
+        </Link>
       </nav>
 
       <!-- Sidebar Footer -->
@@ -375,11 +487,11 @@ const isWide = computed(() => currentFields.value.length > 8);
             <div
               class="flex size-9 items-center justify-center rounded-full bg-[#d9f4f1] text-xs font-bold text-[#147f7b] shadow-xs"
             >
-              AM
+              {{ userInitials || 'U' }}
             </div>
             <div class="hidden text-right sm:block">
-              <p class="text-xs font-semibold text-[#264762]">Ana Martínez</p>
-              <p class="text-[10px] text-[#7f97aa]">Administradora</p>
+              <p class="text-xs font-semibold text-[#264762]">{{ userName }}</p>
+              <p class="text-[10px] text-[#7f97aa]">{{ userEmail }}</p>
             </div>
 
             <div class="relative">
@@ -398,9 +510,15 @@ const isWide = computed(() => currentFields.value.length > 8);
                 class="absolute right-0 top-full mt-2 w-48 rounded-sm border border-[#e2e8f0] bg-white p-1 text-xs shadow-xl z-50"
               >
                 <div class="border-b border-[#f1f5f9] px-3 py-2 text-[#64748b]">
-                  <p class="font-bold text-[#1e293b]">demo@dataella.com</p>
-                  <p class="text-[10px]">Rol: Administrador</p>
+                  <p class="font-bold text-[#1e293b]">{{ userEmail }}</p>
                 </div>
+                <Link
+                  href="/perfil/telefono"
+                  class="flex w-full items-center gap-2 rounded px-3 py-2 text-left font-medium text-[#264762] hover:bg-slate-50"
+                  @click="userMenuOpen = false"
+                >
+                  Teléfono y SMS
+                </Link>
                 <button
                   type="button"
                   @click="handleLogout"
