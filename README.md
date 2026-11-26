@@ -24,7 +24,8 @@ Estos pasos son para una copia local de desarrollo. No conectes el proyecto ni s
    Copy-Item .env.example .env
    php artisan key:generate
    ```
-
+   Configurar .env
+   
    En macOS/Linux, usa `cp .env.example .env`. El ejemplo configura SQLite; si eliges MySQL/MariaDB, crea una base local desechable y configura sus valores en `.env` antes de migrar. Nunca copies credenciales compartidas ni uses una base con datos que deban conservarse.
 
 4. Crea el esquema local y carga los roles/permisos:
