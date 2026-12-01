@@ -60,7 +60,7 @@ class CompanyAdministrationController extends Controller
         $data = $request->validated();
         $company = $service->createCompany(
             $this->authenticatedUser($request),
-            $data['name'],
+            $data,
             $data['reason'] ?? null,
         );
 
@@ -116,7 +116,21 @@ class CompanyAdministrationController extends Controller
             'company' => [
                 'id' => (int) $company->getKey(),
                 'name' => $company->name,
+                'nit' => $company->nit,
+                'country' => $company->country,
+                'city' => $company->city,
+                'address' => $company->address,
+                'phone' => $company->phone,
+                'website' => $company->website,
+                'prefix' => $company->prefix,
+                'notes' => $company->notes,
+                'commercial_status' => $company->commercial_status ?? 'client',
                 'status' => $company->status->value,
+                'emails' => $company->emails->map(fn ($item): array => [
+                    'id' => (int) $item->getKey(),
+                    'email' => $item->email,
+                    'is_primary' => (bool) $item->is_primary,
+                ])->all(),
                 'groups' => $company->companyGroups
                     ->map(fn ($group): string => $group->name)
                     ->all(),
@@ -146,7 +160,7 @@ class CompanyAdministrationController extends Controller
         $service->updateCompany(
             $this->authenticatedUser($request),
             $companyId,
-            $data['name'],
+            $data,
             $data['reason'] ?? null,
         );
 

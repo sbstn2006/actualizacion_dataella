@@ -11,6 +11,7 @@ use App\Enums\RoleCode;
 use App\Enums\SystemPermissionCode;
 use App\Models\Company;
 use App\Models\CompanyAdministrationAudit;
+use App\Models\CompanyEmail;
 use App\Models\DataellaCompanyAccessGrant;
 use App\Models\Role;
 use App\Models\User;
@@ -159,17 +160,35 @@ class CompanyAdministrationService
             ->get(['id', 'name', 'email', 'role_id']);
     }
 
-    public function createCompany(User $actor, string $name, ?string $reason = null): Company
+   /**
+     * @param  array<string, mixed>  $nameOrData
+     */
+    public function createCompany(User $actor, string|array $nameOrData, ?string $reason = null): Company
     {
-        return DB::transaction(function () use ($actor, $name, $reason): Company {
+        $data = is_array($nameOrData) ? $nameOrData : ['name' => $nameOrData];
+
+        return DB::transaction(function () use ($actor, $data, $reason): Company {
             $lockedActor = $this->lockActor($actor);
             $this->authorizePermission($lockedActor, SystemPermissionCode::ClientsManage);
             $this->authorizePermission($lockedActor, SystemPermissionCode::ClientsManageGlobal);
 
             $company = Company::query()->create([
-                'name' => trim($name),
+                'name' => trim((string) $data['name']),
+                'nit' => $this->nullableTrim($data['nit'] ?? null),
+                'country' => $this->nullableTrim($data['country'] ?? null),
+                'city' => $this->nullableTrim($data['city'] ?? null),
+                'address' => $this->nullableTrim($data['address'] ?? null),
+                'phone' => $this->nullableTrim($data['phone'] ?? null),
+                'website' => $this->nullableTrim($data['website'] ?? null),
+                'prefix' => $this->nullableTrim($data['prefix'] ?? null),
+                'notes' => $this->nullableTrim($data['notes'] ?? null),
+                'commercial_status' => ($data['commercial_status'] ?? 'client') === 'lead' ? 'lead' : 'client',
                 'status' => RecordStatus::Active,
             ]);
+
+            if (isset($data['emails']) && is_array($data['emails'])) {
+                $this->syncCompanyEmails($company, $data['emails']);
+            }
 
             $this->recordAudit(
                 $lockedActor,
@@ -180,26 +199,73 @@ class CompanyAdministrationService
                 CompanyAdministrationAuditResult::Succeeded,
                 null,
                 $reason,
-                ['name' => $company->name, 'status' => $company->status->value],
+                [
+                    'name' => $company->name,
+                    'nit' => $company->nit,
+                    'commercial_status' => $company->commercial_status,
+                    'status' => $company->status->value,
+                ],
             );
 
-            return $company;
+            return $company->load('emails');
         });
     }
 
-    public function updateCompany(User $actor, int $companyId, string $name, ?string $reason): Company
-    {
-        return DB::transaction(function () use ($actor, $companyId, $name, $reason): Company {
+/**
+     * @param  array<string, mixed>  $nameOrData
+     */
+    public function updateCompany(
+        User $actor,
+        int $companyId,
+        string|array $nameOrData,
+        ?string $reason = null,
+    ): Company {
+        $data = is_array($nameOrData) ? $nameOrData : ['name' => $nameOrData];
+
+        return DB::transaction(function () use ($actor, $companyId, $data, $reason): Company {
             $lockedActor = $this->lockActor($actor);
             $company = $this->companyForClientManagement($lockedActor, $companyId, true);
-            $previousName = $company->name;
-            $newName = trim($name);
-            $result = $previousName === $newName
-                ? CompanyAdministrationAuditResult::Unchanged
-                : CompanyAdministrationAuditResult::Succeeded;
 
-            if ($result === CompanyAdministrationAuditResult::Succeeded) {
-                $company->name = $newName;
+            $previous = [
+                'name' => $company->name,
+                'nit' => $company->nit,
+                'country' => $company->country,
+                'city' => $company->city,
+                'address' => $company->address,
+                'phone' => $company->phone,
+                'website' => $company->website,
+                'prefix' => $company->prefix,
+                'notes' => $company->notes,
+                'commercial_status' => $company->commercial_status,
+            ];
+
+            $newData = [
+                'name' => trim((string) ($data['name'] ?? $company->name)),
+                'nit' => array_key_exists('nit', $data) ? $this->nullableTrim($data['nit']) : $company->nit,
+                'country' => array_key_exists('country', $data) ? $this->nullableTrim($data['country']) : $company->country,
+                'city' => array_key_exists('city', $data) ? $this->nullableTrim($data['city']) : $company->city,
+                'address' => array_key_exists('address', $data) ? $this->nullableTrim($data['address']) : $company->address,
+                'phone' => array_key_exists('phone', $data) ? $this->nullableTrim($data['phone']) : $company->phone,
+                'website' => array_key_exists('website', $data) ? $this->nullableTrim($data['website']) : $company->website,
+                'prefix' => array_key_exists('prefix', $data) ? $this->nullableTrim($data['prefix']) : $company->prefix,
+                'notes' => array_key_exists('notes', $data) ? $this->nullableTrim($data['notes']) : $company->notes,
+                'commercial_status' => array_key_exists('commercial_status', $data)
+                    ? (($data['commercial_status'] === 'lead') ? 'lead' : 'client')
+                    : $company->commercial_status,
+            ];
+
+            $emailsChanged = false;
+            if (array_key_exists('emails', $data) && is_array($data['emails'])) {
+                $emailsChanged = $this->syncCompanyEmails($company, $data['emails']);
+            }
+
+            $fieldsChanged = $previous !== $newData;
+            $result = ($fieldsChanged || $emailsChanged)
+                ? CompanyAdministrationAuditResult::Succeeded
+                : CompanyAdministrationAuditResult::Unchanged;
+
+            if ($fieldsChanged) {
+                $company->fill($newData);
                 $company->save();
             }
 
@@ -212,10 +278,14 @@ class CompanyAdministrationService
                 $result,
                 null,
                 $reason,
-                ['previous' => ['name' => $previousName], 'new' => ['name' => $newName]],
+                [
+                    'previous' => $previous,
+                    'new' => $newData,
+                    'emails_updated' => $emailsChanged,
+                ],
             );
 
-            return $company;
+            return $company->load('emails');
         });
     }
 
@@ -782,5 +852,62 @@ class CompanyAdministrationService
             'reason' => $reason,
             'metadata' => $metadata === [] ? null : $metadata,
         ]);
+    }
+    private function nullableTrim(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $trimmed = trim($value);
+
+        return $trimmed === '' ? null : $trimmed;
+    }
+
+    /**
+     * @param  list<array{email: string, is_primary?: bool}>  $emails
+     */
+    private function syncCompanyEmails(Company $company, array $emails): bool
+    {
+        $normalized = [];
+        $hasPrimary = false;
+
+        foreach ($emails as $item) {
+            $addr = mb_strtolower(trim((string) ($item['email'] ?? '')));
+            if ($addr === '') {
+                continue;
+            }
+
+            $isPrimary = (bool) ($item['is_primary'] ?? false);
+            if ($isPrimary) {
+                $hasPrimary = true;
+            }
+
+            $normalized[$addr] = $isPrimary;
+        }
+
+        if ($normalized !== [] && ! $hasPrimary) {
+            $firstKey = array_key_first($normalized);
+            $normalized[$firstKey] = true;
+        }
+
+        $current = $company->emails()->get()->mapWithKeys(
+            fn (CompanyEmail $row): array => [mb_strtolower($row->email) => (bool) $row->is_primary],
+        )->all();
+
+        if ($current === $normalized) {
+            return false;
+        }
+
+        $company->emails()->delete();
+
+        foreach ($normalized as $addr => $isPrimary) {
+            $company->emails()->create([
+                'email' => $addr,
+                'is_primary' => $isPrimary,
+            ]);
+        }
+
+        return true;
     }
 }

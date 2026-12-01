@@ -10,11 +10,28 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['name', 'status'])]
+#[Fillable([
+    'name',
+    'nit',
+    'country',
+    'city',
+    'address',
+    'phone',
+    'website',
+    'prefix',
+    'notes',
+    'status',
+    'commercial_status',
+])]
 class Company extends Model
 {
     /** @use HasFactory<CompanyFactory> */
     use HasFactory;
+
+    public function emails(): HasMany
+    {
+        return $this->hasMany(CompanyEmail::class)->orderByDesc('is_primary')->orderBy('id');
+    }
 
     public function companyGroups(): BelongsToMany
     {
