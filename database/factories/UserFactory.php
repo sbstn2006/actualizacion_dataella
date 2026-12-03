@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\IdentityType;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -41,6 +42,17 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'idEstado' => User::ACTIVE_STATE_ID,
+        ]);
+    }
+
+    /**
+     * Indicate that the user is a DATAella employee.
+     */
+    public function internal(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'company_id' => null,
+            'identity_type' => IdentityType::DataellaEmployee,
         ]);
     }
 

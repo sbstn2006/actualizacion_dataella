@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Testing\TestResponse;
 use Mockery;
 use Monolog\Handler\TestHandler;
 use Monolog\LogRecord;
@@ -93,7 +94,7 @@ class AuthTest extends TestCase
 
     public function test_active_legacy_user_factory_uses_the_active_state_id(): void
     {
-        $user = User::factory()->active()->create();
+        $user = User::factory()->active()->internal()->create();
 
         $this->assertSame(User::ACTIVE_STATE_ID, $user->idEstado);
         $this->assertTrue($user->isActive());
@@ -102,7 +103,7 @@ class AuthTest extends TestCase
     /** Un usuario ya autenticado que visita /login es redirigido al portal. */
     public function test_authenticated_user_is_redirected_away_from_login(): void
     {
-        $user = User::factory()->active()->create();
+        $user = User::factory()->active()->internal()->create();
 
         $this->actingAs($user)
             ->get('/login')
@@ -128,7 +129,7 @@ class AuthTest extends TestCase
     /** Un usuario autenticado puede acceder al portal. */
     public function test_authenticated_user_can_access_portal(): void
     {
-        $user = User::factory()->active()->create();
+        $user = User::factory()->active()->internal()->create();
 
         $this->actingAs($user)
             ->get('/')
@@ -139,7 +140,7 @@ class AuthTest extends TestCase
     /** Un usuario autenticado sin identidad ni asignación no puede acceder a un módulo. */
     public function test_authenticated_user_without_assignment_cannot_access_module(): void
     {
-        $user = User::factory()->active()->create();
+        $user = User::factory()->active()->internal()->create();
 
         $this->actingAs($user)
             ->get('/modulo/cliente')
@@ -153,12 +154,12 @@ class AuthTest extends TestCase
     /** Credenciales válidas crean un desafío sin autenticar hasta validar el OTP. */
     public function test_user_can_login_with_valid_credentials(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'email' => 'admin@dataella.com',
             'password' => bcrypt('secreto123'),
         ]);
 
-        $response = $this->post('/login', [
+        $response = $this->loginWithEmailOtp([
             'email' => 'admin@dataella.com',
             'password' => 'secreto123',
         ]);
@@ -178,9 +179,25 @@ class AuthTest extends TestCase
         $this->assertAuthenticatedAs($user);
     }
 
+    public function test_login_requires_an_explicit_login_type_before_otp_selection(): void
+    {
+        $user = User::factory()->active()->internal()->create([
+            'password' => bcrypt('secreto123'),
+        ]);
+
+        $this->post('/login', [
+            'email' => $user->email,
+            'password' => 'secreto123',
+        ])->assertSessionHasErrors('login_type');
+
+        $this->assertGuest();
+        $this->assertDatabaseCount('otp_challenges', 0);
+        $this->assertSame([], $this->sentCodes);
+    }
+
     public function test_login_logs_correlated_otp_timings_without_sensitive_data(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'email' => 'private-login@example.test',
             'password' => bcrypt('private-login-password'),
         ]);
@@ -204,7 +221,7 @@ class AuthTest extends TestCase
             },
         ]);
 
-        $response = $this->post('/login', [
+        $response = $this->loginWithEmailOtp([
             'email' => $user->email,
             'password' => 'private-login-password',
         ]);
@@ -286,11 +303,11 @@ class AuthTest extends TestCase
 
     public function test_legacy_bcrypt_password_can_start_otp_authentication(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'password' => Hash::make('legacy-password'),
         ]);
 
-        $this->post('/login', [
+        $this->loginWithEmailOtp([
             'email' => $user->email,
             'password' => 'legacy-password',
         ])->assertRedirect(route('otp.verify'));
@@ -301,11 +318,11 @@ class AuthTest extends TestCase
 
     public function test_accepting_otp_email_does_not_change_expiration(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'password' => bcrypt('secreto123'),
         ]);
 
-        $this->post('/login', [
+        $this->loginWithEmailOtp([
             'email' => $user->email,
             'password' => 'secreto123',
         ])->assertRedirect(route('otp.verify'));
@@ -322,11 +339,11 @@ class AuthTest extends TestCase
     /** El acceso al portal solo se concede después de verificar el OTP. */
     public function test_user_can_access_portal_after_login(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'password' => bcrypt('secreto123'),
         ]);
 
-        $this->post('/login', [
+        $this->loginWithEmailOtp([
             'email' => $user->email,
             'password' => 'secreto123',
         ])->assertRedirect(route('otp.verify'));
@@ -346,11 +363,11 @@ class AuthTest extends TestCase
     /** Una contraseña incorrecta no autentica y devuelve error. */
     public function test_user_cannot_login_with_wrong_password(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'password' => bcrypt('secreto123'),
         ]);
 
-        $response = $this->post('/login', [
+        $response = $this->loginWithEmailOtp([
             'email' => $user->email,
             'password' => 'contraseña_incorrecta',
         ]);
@@ -372,10 +389,10 @@ class AuthTest extends TestCase
         ];
 
         for ($attempt = 0; $attempt < 2; $attempt++) {
-            $this->post('/login', $credentials)->assertSessionHasErrors('email');
+            $this->loginWithEmailOtp($credentials)->assertSessionHasErrors('email');
         }
 
-        $response = $this->post('/login', $credentials);
+        $response = $this->loginWithEmailOtp($credentials);
 
         $response->assertTooManyRequests()
             ->assertHeader('Retry-After');
@@ -389,12 +406,12 @@ class AuthTest extends TestCase
     {
         config(['auth.login_throttle.max_attempts' => 1]);
 
-        $this->post('/login', [
+        $this->loginWithEmailOtp([
             'email' => 'missing@example.test',
             'password' => 'wrong',
         ])->assertSessionHasErrors('email');
 
-        $this->post('/login', [
+        $this->loginWithEmailOtp([
             'email' => 'MISSING@EXAMPLE.TEST',
             'password' => 'wrong',
         ])->assertTooManyRequests();
@@ -410,15 +427,15 @@ class AuthTest extends TestCase
         ];
 
         $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.10'])
-            ->post('/login', $credentials)
+            ->loginWithEmailOtp($credentials)
             ->assertSessionHasErrors('email');
 
         $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.11'])
-            ->post('/login', $credentials)
+            ->loginWithEmailOtp($credentials)
             ->assertSessionHasErrors('email');
 
         $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.10'])
-            ->post('/login', $credentials)
+            ->loginWithEmailOtp($credentials)
             ->assertTooManyRequests();
     }
 
@@ -426,28 +443,28 @@ class AuthTest extends TestCase
     {
         config(['auth.login_throttle.max_attempts' => 2]);
 
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'password' => bcrypt('secreto123'),
         ]);
         $credentials = ['email' => $user->email, 'password' => 'secreto123'];
 
-        $this->post('/login', [
+        $this->loginWithEmailOtp([
             'email' => $user->email,
             'password' => 'incorrecta',
         ])->assertSessionHasErrors('email');
 
-        $this->post('/login', $credentials)->assertRedirect(route('otp.verify'));
+        $this->loginWithEmailOtp($credentials)->assertRedirect(route('otp.verify'));
         $this->assertGuest();
 
-        $this->post('/login', [
+        $this->loginWithEmailOtp([
             'email' => $user->email,
             'password' => 'incorrecta',
         ])->assertSessionHasErrors('email');
-        $this->post('/login', [
+        $this->loginWithEmailOtp([
             'email' => $user->email,
             'password' => 'incorrecta',
         ])->assertSessionHasErrors('email');
-        $this->post('/login', [
+        $this->loginWithEmailOtp([
             'email' => $user->email,
             'password' => 'incorrecta',
         ])->assertTooManyRequests();
@@ -463,7 +480,7 @@ class AuthTest extends TestCase
             'password' => bcrypt('secreto123'),
         ]);
 
-        $response = $this->post('/login', [
+        $response = $this->loginWithEmailOtp([
             'email' => $user->email,
             'password' => 'secreto123',
         ]);
@@ -474,7 +491,7 @@ class AuthTest extends TestCase
         $this->assertGuest();
         $this->assertSame([], $this->sentCodes);
         $this->assertDatabaseMissing('otp_challenges', ['user_id' => $user->id]);
-        $this->post('/login', [
+        $this->loginWithEmailOtp([
             'email' => $user->email,
             'password' => 'secreto123',
         ])->assertTooManyRequests();
@@ -482,11 +499,11 @@ class AuthTest extends TestCase
 
     public function test_user_can_verify_a_valid_code_only_once(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'password' => bcrypt('secreto123'),
         ]);
 
-        $this->post('/login', [
+        $this->loginWithEmailOtp([
             'email' => $user->email,
             'password' => 'secreto123',
         ])->assertRedirect(route('otp.verify'));
@@ -506,11 +523,11 @@ class AuthTest extends TestCase
 
     public function test_incorrect_code_is_rejected_without_authenticating(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'password' => bcrypt('secreto123'),
         ]);
 
-        $this->post('/login', [
+        $this->loginWithEmailOtp([
             'email' => $user->email,
             'password' => 'secreto123',
         ]);
@@ -535,11 +552,11 @@ class AuthTest extends TestCase
 
     public function test_invalid_code_input_is_not_flashed_to_the_session(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'password' => bcrypt('secreto123'),
         ]);
 
-        $this->post('/login', [
+        $this->loginWithEmailOtp([
             'email' => $user->email,
             'password' => 'secreto123',
         ]);
@@ -552,11 +569,11 @@ class AuthTest extends TestCase
 
     public function test_expired_code_is_rejected(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'password' => bcrypt('secreto123'),
         ]);
 
-        $this->post('/login', [
+        $this->loginWithEmailOtp([
             'email' => $user->email,
             'password' => 'secreto123',
         ]);
@@ -573,11 +590,11 @@ class AuthTest extends TestCase
 
     public function test_fifth_incorrect_code_locks_access_for_one_hour(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'password' => bcrypt('secreto123'),
         ]);
 
-        $this->post('/login', [
+        $this->loginWithEmailOtp([
             'email' => $user->email,
             'password' => 'secreto123',
         ]);
@@ -597,26 +614,28 @@ class AuthTest extends TestCase
             abs($challenge->blocked_until->getTimestamp() - now()->addHour()->getTimestamp()),
         );
 
-        $this->post('/login', [
+        $this->loginWithEmailOtp([
             'email' => $user->email,
             'password' => 'secreto123',
         ])->assertTooManyRequests();
         $this->assertCount(1, $this->sentCodes);
-        $this->post(route('otp.verify.post'), [
-            'code' => $this->differentCode($this->latestSentCode()),
+        $this->travel(61)->seconds();
+        $this->loginWithEmailOtp([
+            'email' => $user->email,
+            'password' => 'secreto123',
         ])->assertSessionHasErrors([
-            'code' => 'Se alcanzó el límite de intentos. El acceso está bloqueado durante una hora.',
+            'email' => 'El acceso está bloqueado temporalmente. Intenta nuevamente más tarde.',
         ]);
         $this->assertSame(5, OtpChallenge::query()->firstOrFail()->failed_attempts);
     }
 
     public function test_lock_expiry_allows_a_new_challenge_without_preserving_old_attempts(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'password' => bcrypt('secreto123'),
         ]);
 
-        $this->post('/login', [
+        $this->loginWithEmailOtp([
             'email' => $user->email,
             'password' => 'secreto123',
         ]);
@@ -628,7 +647,7 @@ class AuthTest extends TestCase
         }
 
         $this->travel(60)->minutes();
-        $this->post('/login', [
+        $this->loginWithEmailOtp([
             'email' => $user->email,
             'password' => 'secreto123',
         ])->assertRedirect(route('otp.verify'));
@@ -641,19 +660,19 @@ class AuthTest extends TestCase
 
     public function test_new_challenge_invalidates_the_previous_code_without_resetting_attempts(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'password' => bcrypt('secreto123'),
         ]);
 
         $credentials = ['email' => $user->email, 'password' => 'secreto123'];
-        $this->post('/login', $credentials);
+        $this->loginWithEmailOtp($credentials);
         $oldCode = $this->latestSentCode();
         $this->post(route('otp.verify.post'), [
             'code' => $this->differentCode($this->latestSentCode()),
         ]);
 
         $this->travel(61)->seconds();
-        $this->post('/login', $credentials)->assertRedirect(route('otp.verify'));
+        $this->loginWithEmailOtp($credentials)->assertRedirect(route('otp.verify'));
         $newCode = $this->latestSentCode();
 
         $this->post(route('otp.verify.post'), ['code' => $oldCode])
@@ -667,19 +686,19 @@ class AuthTest extends TestCase
 
     public function test_repeated_login_during_otp_cooldown_does_not_replace_the_active_challenge(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'password' => bcrypt('secreto123'),
         ]);
         $credentials = ['email' => $user->email, 'password' => 'secreto123'];
 
         $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.10'])
-            ->post('/login', $credentials)
+            ->loginWithEmailOtp($credentials)
             ->assertRedirect(route('otp.verify'));
         $challenge = OtpChallenge::query()->firstOrFail();
         $originalToken = $challenge->challenge_token;
 
         $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.11'])
-            ->post('/login', $credentials)
+            ->loginWithEmailOtp($credentials)
             ->assertTooManyRequests();
 
         $this->assertSame($originalToken, $challenge->fresh()->challenge_token);
@@ -695,20 +714,20 @@ class AuthTest extends TestCase
             'auth.otp_issue_throttle.decay_seconds' => 900,
         ]);
 
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'password' => bcrypt('secreto123'),
         ]);
         $credentials = ['email' => $user->email, 'password' => 'secreto123'];
 
         for ($attempt = 0; $attempt < 3; $attempt++) {
-            $this->post('/login', $credentials)->assertRedirect(route('otp.verify'));
+            $this->loginWithEmailOtp($credentials)->assertRedirect(route('otp.verify'));
             $this->travel(61)->seconds();
         }
 
         $challenge = OtpChallenge::query()->firstOrFail();
         $latestToken = $challenge->challenge_token;
 
-        $this->post('/login', $credentials)->assertTooManyRequests();
+        $this->loginWithEmailOtp($credentials)->assertTooManyRequests();
 
         $this->assertSame($latestToken, $challenge->fresh()->challenge_token);
         $this->assertCount(3, $this->sentCodes);
@@ -719,19 +738,19 @@ class AuthTest extends TestCase
     {
         config(['auth.otp_issue_throttle.ip_max_attempts' => 1]);
 
-        $firstUser = User::factory()->active()->create([
+        $firstUser = User::factory()->active()->internal()->create([
             'password' => bcrypt('secreto123'),
         ]);
-        $secondUser = User::factory()->active()->create([
+        $secondUser = User::factory()->active()->internal()->create([
             'password' => bcrypt('secreto123'),
         ]);
 
-        $this->post('/login', [
+        $this->loginWithEmailOtp([
             'email' => $firstUser->email,
             'password' => 'secreto123',
         ])->assertRedirect(route('otp.verify'));
 
-        $this->post('/login', [
+        $this->loginWithEmailOtp([
             'email' => $secondUser->email,
             'password' => 'secreto123',
         ])->assertTooManyRequests();
@@ -749,11 +768,11 @@ class AuthTest extends TestCase
             ->andThrow(new OtpDeliveryException('Provider unavailable.'));
         $this->app->instance(OtpEmailSender::class, $sender);
 
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'password' => bcrypt('secreto123'),
         ]);
 
-        $this->post('/login', [
+        $this->loginWithEmailOtp([
             'email' => $user->email,
             'password' => 'secreto123',
         ])->assertSessionHasErrors('email');
@@ -765,11 +784,11 @@ class AuthTest extends TestCase
 
     public function test_deactivated_account_cannot_complete_pending_otp(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'password' => bcrypt('secreto123'),
         ]);
 
-        $this->post('/login', [
+        $this->loginWithEmailOtp([
             'email' => $user->email,
             'password' => 'secreto123',
         ]);
@@ -786,7 +805,7 @@ class AuthTest extends TestCase
 
     public function test_local_smtp_adapter_completes_login_without_masterbase_or_http_otp_leak(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'password' => bcrypt('secreto123'),
         ]);
         $csrfToken = str_repeat('a', 40);
@@ -812,7 +831,7 @@ class AuthTest extends TestCase
             Mail::fake();
             Http::preventStrayRequests();
 
-            $response = $this->post('/login', [
+            $response = $this->loginWithEmailOtp([
                 '_token' => $csrfToken,
                 'email' => $user->email,
                 'password' => 'secreto123',
@@ -843,7 +862,7 @@ class AuthTest extends TestCase
 
     public function test_masterbase_adapter_sends_transactional_json_and_accepts_successful_api_status(): void
     {
-        $user = User::factory()->active()->create();
+        $user = User::factory()->active()->internal()->create();
         $endpoint = $this->configureMasterbase();
         $handler = $this->useInstrumentationLogHandler();
         Http::preventStrayRequests();
@@ -901,7 +920,7 @@ class AuthTest extends TestCase
 
     public function test_masterbase_adapter_fails_closed_when_configuration_is_incomplete(): void
     {
-        $user = User::factory()->active()->create();
+        $user = User::factory()->active()->internal()->create();
         config([
             'services.masterbase.client' => null,
             'services.masterbase.username' => null,
@@ -917,7 +936,7 @@ class AuthTest extends TestCase
 
     public function test_masterbase_http_failure_does_not_authenticate_or_keep_the_pending_challenge(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'password' => bcrypt('secreto123'),
         ]);
         $endpoint = $this->configureMasterbase();
@@ -926,7 +945,7 @@ class AuthTest extends TestCase
         Http::preventStrayRequests();
         Http::fake([$endpoint => Http::response(['error' => 'private response test-secret'], 503)]);
 
-        $this->post('/login', [
+        $this->loginWithEmailOtp([
             'email' => $user->email,
             'password' => 'secreto123',
         ])->assertSessionHasErrors('email')
@@ -966,7 +985,7 @@ class AuthTest extends TestCase
 
     public function test_masterbase_connection_failure_does_not_authenticate_or_keep_the_pending_challenge(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'password' => bcrypt('secreto123'),
         ]);
         $endpoint = $this->configureMasterbase();
@@ -975,7 +994,7 @@ class AuthTest extends TestCase
         Http::preventStrayRequests();
         Http::fake([$endpoint => Http::failedConnection('simulated timeout')]);
 
-        $this->post('/login', [
+        $this->loginWithEmailOtp([
             'email' => $user->email,
             'password' => 'secreto123',
         ])->assertSessionHasErrors('email');
@@ -1015,7 +1034,7 @@ class AuthTest extends TestCase
 
     public function test_unexpected_masterbase_exception_is_safely_logged_and_keeps_server_error(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'email' => 'private-unexpected@example.test',
             'password' => bcrypt('private-unexpected-password'),
         ]);
@@ -1032,7 +1051,7 @@ class AuthTest extends TestCase
             },
         ]);
 
-        $this->post('/login', [
+        $this->loginWithEmailOtp([
             'email' => $user->email,
             'password' => 'private-unexpected-password',
         ])->assertServerError();
@@ -1068,7 +1087,7 @@ class AuthTest extends TestCase
 
     public function test_masterbase_adapter_rejects_invalid_credentials(): void
     {
-        $user = User::factory()->active()->create();
+        $user = User::factory()->active()->internal()->create();
         $endpoint = $this->configureMasterbase();
         Http::preventStrayRequests();
         Http::fake([$endpoint => Http::response(['message' => 'Unauthorized'], 401)]);
@@ -1080,7 +1099,7 @@ class AuthTest extends TestCase
 
     public function test_masterbase_adapter_rejects_api_error_status_even_when_http_is_successful(): void
     {
-        $user = User::factory()->active()->create();
+        $user = User::factory()->active()->internal()->create();
         $endpoint = $this->configureMasterbase();
         Http::preventStrayRequests();
         Http::fake([$endpoint => Http::response([
@@ -1097,7 +1116,7 @@ class AuthTest extends TestCase
 
     public function test_masterbase_adapter_rejects_invalid_json_response(): void
     {
-        $user = User::factory()->active()->create();
+        $user = User::factory()->active()->internal()->create();
         $endpoint = $this->configureMasterbase();
         Http::preventStrayRequests();
         Http::fake([$endpoint => Http::response('not-json', 200, [
@@ -1111,7 +1130,7 @@ class AuthTest extends TestCase
 
     public function test_masterbase_adapter_rejects_unexpected_json_response(): void
     {
-        $user = User::factory()->active()->create();
+        $user = User::factory()->active()->internal()->create();
         $endpoint = $this->configureMasterbase();
         Http::preventStrayRequests();
         Http::fake([$endpoint => Http::response(['accepted' => true], 200)]);
@@ -1135,7 +1154,7 @@ class AuthTest extends TestCase
 
     public function test_local_email_adapter_rejects_smtp_hosts_outside_loopback(): void
     {
-        $user = User::factory()->active()->create();
+        $user = User::factory()->active()->internal()->create();
         $adapter = $this->app->make(LocalOtpEmailAdapter::class);
         $this->app->instance('env', 'local');
         config([
@@ -1150,7 +1169,7 @@ class AuthTest extends TestCase
 
     public function test_local_email_adapter_refuses_to_send_outside_local_environment(): void
     {
-        $user = User::factory()->active()->create();
+        $user = User::factory()->active()->internal()->create();
         $adapter = $this->app->make(LocalOtpEmailAdapter::class);
 
         $this->expectException(OtpDeliveryException::class);
@@ -1161,7 +1180,7 @@ class AuthTest extends TestCase
     /** Una sesión existente se invalida al desactivar la cuenta. */
     public function test_inactive_user_is_logged_out_on_next_protected_request(): void
     {
-        $user = User::factory()->active()->create();
+        $user = User::factory()->active()->internal()->create();
 
         $this->actingAs($user)->get('/')->assertOk();
 
@@ -1181,7 +1200,7 @@ class AuthTest extends TestCase
     /** Una sesión inactiva que visita login no queda en un ciclo de redirección. */
     public function test_inactive_session_can_reach_public_login_without_redirect_loop(): void
     {
-        $user = User::factory()->active()->create();
+        $user = User::factory()->active()->internal()->create();
         $this->actingAs($user);
 
         $user->idEstado = User::INACTIVE_STATE_ID;
@@ -1202,7 +1221,7 @@ class AuthTest extends TestCase
             ->with('cualquier_cosa', Mockery::type('string'))
             ->andReturnFalse();
 
-        $response = $this->post('/login', [
+        $response = $this->loginWithEmailOtp([
             'email' => 'noexiste@dataella.com',
             'password' => 'cualquier_cosa',
         ]);
@@ -1216,14 +1235,14 @@ class AuthTest extends TestCase
     /** Sin email no pasa la validación. */
     public function test_login_requires_email(): void
     {
-        $this->post('/login', ['password' => 'secreto123'])
+        $this->loginWithEmailOtp(['password' => 'secreto123'])
             ->assertSessionHasErrors('email');
     }
 
     /** Sin contraseña no pasa la validación. */
     public function test_login_requires_password(): void
     {
-        $this->post('/login', ['email' => 'admin@dataella.com'])
+        $this->loginWithEmailOtp(['email' => 'admin@dataella.com'])
             ->assertSessionHasErrors('password');
     }
 
@@ -1234,7 +1253,7 @@ class AuthTest extends TestCase
     /** El logout cierra la sesión y redirige a /login. */
     public function test_user_can_logout(): void
     {
-        $user = User::factory()->active()->create();
+        $user = User::factory()->active()->internal()->create();
 
         $this->actingAs($user)
             ->post('/logout')
@@ -1246,7 +1265,7 @@ class AuthTest extends TestCase
     /** Tras el logout, el usuario ya no puede acceder al portal. */
     public function test_user_cannot_access_portal_after_logout(): void
     {
-        $user = User::factory()->active()->create();
+        $user = User::factory()->active()->internal()->create();
 
         $this->actingAs($user)->post('/logout');
 
@@ -1267,7 +1286,7 @@ class AuthTest extends TestCase
     /** El portal comparte el usuario autenticado con Inertia. */
     public function test_authenticated_user_data_is_shared_with_inertia(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'name' => 'María López',
             'email' => 'maria@dataella.com',
         ]);
@@ -1285,7 +1304,7 @@ class AuthTest extends TestCase
     /** El login no comparte datos sensibles como password o remember_token. */
     public function test_auth_shared_data_does_not_expose_sensitive_fields(): void
     {
-        $user = User::factory()->active()->create();
+        $user = User::factory()->active()->internal()->create();
 
         $response = $this->actingAs($user)->get('/');
 
@@ -1294,6 +1313,28 @@ class AuthTest extends TestCase
                 ->missing('auth.user.password')
                 ->missing('auth.user.remember_token')
         );
+    }
+
+    /**
+     * Existing email-OTP tests explicitly select the internal login and email channel.
+     *
+     * @param  array<string, mixed>  $credentials
+     */
+    private function loginWithEmailOtp(array $credentials): TestResponse
+    {
+        $response = $this->post('/login', ['login_type' => 'internal'] + $credentials);
+
+        if ($response->headers->get('Location') === route('otp.channels')) {
+            $channelPayload = ['channel' => 'email'];
+
+            if (isset($credentials['_token'])) {
+                $channelPayload['_token'] = $credentials['_token'];
+            }
+
+            return $this->post(route('otp.channels.post'), $channelPayload);
+        }
+
+        return $response;
     }
 
     private function latestSentCode(): string

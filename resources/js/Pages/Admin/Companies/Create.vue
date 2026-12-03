@@ -1,9 +1,11 @@
+
 <script setup>
-import { useForm, Link } from '@inertiajs/vue3';
+import { Head, Link, useForm } from '@inertiajs/vue3';
 
 const form = useForm({
     name: '',
     nit: '',
+    dv: '',
     country: '',
     city: '',
     address: '',
@@ -33,163 +35,341 @@ function removeEmail(index) {
     const wasPrimary = form.emails[index].is_primary;
     form.emails.splice(index, 1);
 
-    if (wasPrimary && form.emails.length > 0 && !form.emails.some((e) => e.is_primary)) {
+    if (
+        wasPrimary &&
+        form.emails.length > 0 &&
+        !form.emails.some((email) => email.is_primary)
+    ) {
         form.emails[0].is_primary = true;
     }
 }
 
 function setPrimaryEmail(index) {
-    form.emails.forEach((item, idx) => {
-        item.is_primary = idx === index;
+    form.emails.forEach((email, idx) => {
+        email.is_primary = idx === index;
     });
 }
 
-function submit() {
+function createCompany() {
     form.post('/admin/companies');
 }
 </script>
 
 <template>
-    <div class="max-w-4xl mx-auto py-8 px-4 space-y-6">
-        <div class="flex items-center justify-between">
-            <h1 class="text-2xl font-semibold">Crear Cliente / Empresa</h1>
-            <Link href="/admin/companies" class="text-sm underline">
-                Volver al listado
-            </Link>
-        </div>
+    <Head title="Crear empresa - DATAella" />
 
-        <form @submit.prevent="submit" class="space-y-6 bg-white p-6 rounded shadow">
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div class="md:col-span-2">
-                    <label class="block text-sm font-medium mb-1">Nombre / Razón social *</label>
-                    <input v-model="form.name" type="text" class="w-full border rounded px-3 py-2" />
-                    <p v-if="form.errors.name" class="text-sm text-red-600 mt-1">{{ form.errors.name }}</p>
-                </div>
+    <main class="min-h-screen bg-[#f3f6f8] px-4 py-8 text-[#264762] sm:px-8">
+        <div class="mx-auto flex max-w-4xl flex-col gap-6">
 
-                <div>
-                    <label class="block text-sm font-medium mb-1">NIT</label>
-                    <input v-model="form.nit" type="text" class="w-full border rounded px-3 py-2" />
-                    <p v-if="form.errors.nit" class="text-sm text-red-600 mt-1">{{ form.errors.nit }}</p>
-                </div>
-
-                <div>
-                    <label class="block text-sm font-medium mb-1">Tipo comercial</label>
-                    <select v-model="form.commercial_status" class="w-full border rounded px-3 py-2">
-                        <option value="client">Cliente</option>
-                        <option value="lead">Lead</option>
-                    </select>
-                    <p v-if="form.errors.commercial_status" class="text-sm text-red-600 mt-1">
-                        {{ form.errors.commercial_status }}
-                    </p>
-                </div>
-
-                <div>
-                    <label class="block text-sm font-medium mb-1">País</label>
-                    <input v-model="form.country" type="text" class="w-full border rounded px-3 py-2" />
-                    <p v-if="form.errors.country" class="text-sm text-red-600 mt-1">{{ form.errors.country }}</p>
-                </div>
-
-                <div>
-                    <label class="block text-sm font-medium mb-1">Ciudad</label>
-                    <input v-model="form.city" type="text" class="w-full border rounded px-3 py-2" />
-                    <p v-if="form.errors.city" class="text-sm text-red-600 mt-1">{{ form.errors.city }}</p>
-                </div>
-
-                <div class="md:col-span-2">
-                    <label class="block text-sm font-medium mb-1">Dirección</label>
-                    <input v-model="form.address" type="text" class="w-full border rounded px-3 py-2" />
-                    <p v-if="form.errors.address" class="text-sm text-red-600 mt-1">{{ form.errors.address }}</p>
-                </div>
-
-                <div>
-                    <label class="block text-sm font-medium mb-1">Teléfono</label>
-                    <input v-model="form.phone" type="text" class="w-full border rounded px-3 py-2" />
-                    <p v-if="form.errors.phone" class="text-sm text-red-600 mt-1">{{ form.errors.phone }}</p>
-                </div>
-
-                <div>
-                    <label class="block text-sm font-medium mb-1">Sitio web</label>
-                    <input v-model="form.website" type="text" class="w-full border rounded px-3 py-2" />
-                    <p v-if="form.errors.website" class="text-sm text-red-600 mt-1">{{ form.errors.website }}</p>
-                </div>
-
-                <div>
-                    <label class="block text-sm font-medium mb-1">Prefijo</label>
-                    <input v-model="form.prefix" type="text" class="w-full border rounded px-3 py-2" />
-                    <p v-if="form.errors.prefix" class="text-sm text-red-600 mt-1">{{ form.errors.prefix }}</p>
-                </div>
-            </div>
-
-            <div class="space-y-3 border-t pt-4">
-                <div class="flex items-center justify-between">
-                    <label class="block text-sm font-medium">Correos electrónicos de contacto</label>
-                    <button
-                        type="button"
-                        @click="addEmail"
-                        class="text-sm px-3 py-1 border rounded hover:bg-gray-50"
-                    >
-                        + Agregar correo
-                    </button>
-                </div>
-
-                <div
-                    v-for="(item, index) in form.emails"
-                    :key="index"
-                    class="flex flex-wrap items-center gap-3"
+            <header class="flex flex-col gap-2 border-b border-[#dbe4ea] pb-5">
+                <Link
+                    href="/admin/companies"
+                    class="text-sm font-semibold text-[#790000] hover:underline"
                 >
-                    <input
-                        v-model="item.email"
-                        type="email"
-                        placeholder="correo@empresa.com"
-                        class="flex-1 min-w-[220px] border rounded px-3 py-2"
-                    />
-                    <label class="inline-flex items-center gap-1.5 text-sm">
-                        <input
-                            type="radio"
-                            name="primary_email"
-                            :checked="item.is_primary"
-                            @change="setPrimaryEmail(index)"
-                        />
-                        Principal
-                    </label>
-                    <button
-                        v-if="form.emails.length > 1"
-                        type="button"
-                        @click="removeEmail(index)"
-                        class="text-sm text-red-600 px-2 py-1"
-                    >
-                        Quitar
-                    </button>
-                    <p v-if="form.errors[`emails.${index}.email`]" class="w-full text-sm text-red-600">
-                        {{ form.errors[`emails.${index}.email`] }}
-                    </p>
-                </div>
-            </div>
-
-            <div>
-                <label class="block text-sm font-medium mb-1">Observaciones</label>
-                <textarea v-model="form.notes" rows="3" class="w-full border rounded px-3 py-2" />
-                <p v-if="form.errors.notes" class="text-sm text-red-600 mt-1">{{ form.errors.notes }}</p>
-            </div>
-
-            <div>
-                <label class="block text-sm font-medium mb-1">Motivo de registro (auditoría)</label>
-                <input v-model="form.reason" type="text" class="w-full border rounded px-3 py-2" />
-                <p v-if="form.errors.reason" class="text-sm text-red-600 mt-1">{{ form.errors.reason }}</p>
-            </div>
-
-            <div class="flex justify-end gap-3 pt-2">
-                <Link href="/admin/companies" class="px-4 py-2 border rounded">
-                    Cancelar
+                    Volver a empresas
                 </Link>
-                <button
-                    type="submit"
-                    :disabled="form.processing"
-                    class="px-4 py-2 bg-gray-900 text-white rounded disabled:opacity-50"
-                >
-                    Guardar cliente
-                </button>
-            </div>
-        </form>
-    </div>
+
+                <p class="text-xs font-bold uppercase tracking-[0.18em] text-[#790000]">
+                    Administración DATAella
+                </p>
+
+                <h1 class="text-2xl font-bold text-[#18364b]">
+                    Crear empresa
+                </h1>
+
+                <p class="text-sm text-[#627d91]">
+                    La creación está reservada a actores con alcance global autorizado.
+                </p>
+            </header>
+
+            <form
+                class="flex flex-col gap-5 rounded-sm border border-[#dbe4ea] bg-white p-5 shadow-sm sm:p-7"
+                @submit.prevent="createCompany"
+            >
+
+                <!-- Información general -->
+                <h2 class="font-bold text-[#18364b]">
+                    Información general
+                </h2>
+
+                <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+
+                    <label class="flex flex-col gap-2 text-sm font-semibold text-[#455f73] md:col-span-2">
+                        Nombre / Razón social *
+                        <input
+                            v-model="form.name"
+                            required
+                            maxlength="255"
+                            autocomplete="organization"
+                            class="rounded border border-[#cbd8e0] px-3 py-2.5 text-sm outline-none focus:border-[#790000]"
+                        />
+                        <span v-if="form.errors.name" role="alert" class="font-normal text-[#790000]">
+                            {{ form.errors.name }}
+                        </span>
+                    </label>
+
+                    <label class="flex flex-col gap-2 text-sm font-semibold text-[#455f73]">
+                        Tipo comercial
+                        <select
+                            v-model="form.commercial_status"
+                            class="rounded border border-[#cbd8e0] px-3 py-2.5 text-sm"
+                        >
+                            <option value="client">Cliente</option>
+                            <option value="lead">Lead</option>
+                        </select>
+                        <span v-if="form.errors.commercial_status" role="alert" class="font-normal text-[#790000]">
+                            {{ form.errors.commercial_status }}
+                        </span>
+                    </label>
+
+                </div>
+
+                <!-- Identificación tributaria -->
+                <div class="border-t border-[#dbe4ea] pt-5">
+                    <h2 class="mb-4 font-bold text-[#18364b]">
+                        Identificación tributaria
+                    </h2>
+
+                    <div class="grid grid-cols-[1fr_5rem] gap-3">
+
+                        <label class="flex flex-col gap-2 text-sm font-semibold text-[#455f73]">
+                            NIT (sin puntos ni guiones)
+                            <input
+                                v-model="form.nit"
+                                inputmode="numeric"
+                                maxlength="15"
+                                pattern="[0-9]{1,15}"
+                                class="rounded border border-[#cbd8e0] px-3 py-2.5 text-sm outline-none focus:border-[#790000]"
+                            />
+                            <span v-if="form.errors.nit" role="alert" class="font-normal text-[#790000]">
+                                {{ form.errors.nit }}
+                            </span>
+                        </label>
+
+                        <label class="flex flex-col gap-2 text-sm font-semibold text-[#455f73]">
+                            DV
+                            <input
+                                v-model="form.dv"
+                                inputmode="numeric"
+                                maxlength="1"
+                                pattern="[0-9]"
+                                class="rounded border border-[#cbd8e0] px-3 py-2.5 text-sm outline-none focus:border-[#790000]"
+                            />
+                            <span v-if="form.errors.dv" role="alert" class="font-normal text-[#790000]">
+                                {{ form.errors.dv }}
+                            </span>
+                        </label>
+
+                    </div>
+                </div>
+
+                <!-- Ubicación -->
+                <div class="border-t border-[#dbe4ea] pt-5">
+                    <h2 class="mb-4 font-bold text-[#18364b]">
+                        Ubicación
+                    </h2>
+
+                    <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+
+                        <label class="flex flex-col gap-2 text-sm font-semibold text-[#455f73]">
+                            País
+                            <input
+                                v-model="form.country"
+                                maxlength="100"
+                                class="rounded border border-[#cbd8e0] px-3 py-2.5 text-sm"
+                            />
+                            <span v-if="form.errors.country" class="font-normal text-[#790000]">
+                                {{ form.errors.country }}
+                            </span>
+                        </label>
+
+                        <label class="flex flex-col gap-2 text-sm font-semibold text-[#455f73]">
+                            Ciudad
+                            <input
+                                v-model="form.city"
+                                maxlength="100"
+                                class="rounded border border-[#cbd8e0] px-3 py-2.5 text-sm"
+                            />
+                            <span v-if="form.errors.city" class="font-normal text-[#790000]">
+                                {{ form.errors.city }}
+                            </span>
+                        </label>
+
+                        <label class="flex flex-col gap-2 text-sm font-semibold text-[#455f73] md:col-span-2">
+                            Dirección
+                            <input
+                                v-model="form.address"
+                                maxlength="255"
+                                class="rounded border border-[#cbd8e0] px-3 py-2.5 text-sm"
+                            />
+                            <span v-if="form.errors.address" class="font-normal text-[#790000]">
+                                {{ form.errors.address }}
+                            </span>
+                        </label>
+
+                    </div>
+                </div>
+
+                <!-- Contacto -->
+                <div class="border-t border-[#dbe4ea] pt-5">
+                    <h2 class="mb-4 font-bold text-[#18364b]">
+                        Información de contacto
+                    </h2>
+
+                    <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+
+                        <label class="flex flex-col gap-2 text-sm font-semibold text-[#455f73]">
+                            Teléfono
+                            <input
+                                v-model="form.phone"
+                                maxlength="50"
+                                class="rounded border border-[#cbd8e0] px-3 py-2.5 text-sm"
+                            />
+                            <span v-if="form.errors.phone" class="font-normal text-[#790000]">
+                                {{ form.errors.phone }}
+                            </span>
+                        </label>
+
+                        <label class="flex flex-col gap-2 text-sm font-semibold text-[#455f73]">
+                            Prefijo
+                            <input
+                                v-model="form.prefix"
+                                maxlength="20"
+                                class="rounded border border-[#cbd8e0] px-3 py-2.5 text-sm"
+                            />
+                            <span v-if="form.errors.prefix" class="font-normal text-[#790000]">
+                                {{ form.errors.prefix }}
+                            </span>
+                        </label>
+
+                        <label class="flex flex-col gap-2 text-sm font-semibold text-[#455f73] md:col-span-2">
+                            Sitio web
+                            <input
+                                v-model="form.website"
+                                maxlength="255"
+                                class="rounded border border-[#cbd8e0] px-3 py-2.5 text-sm"
+                            />
+                            <span v-if="form.errors.website" class="font-normal text-[#790000]">
+                                {{ form.errors.website }}
+                            </span>
+                        </label>
+
+                    </div>
+                </div>
+
+                <!-- Correos electrónicos -->
+                <div class="border-t border-[#dbe4ea] pt-5">
+                    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+                        <h2 class="font-bold text-[#18364b]">
+                            Correos electrónicos de contacto
+                        </h2>
+
+                        <button
+                            type="button"
+                            @click="addEmail"
+                            class="rounded border border-[#cbd8e0] px-3 py-2 text-sm font-semibold hover:bg-[#f3f6f8]"
+                        >
+                            + Agregar correo
+                        </button>
+                    </div>
+
+                    <div
+                        v-for="(item, index) in form.emails"
+                        :key="index"
+                        class="mb-3 flex flex-wrap items-center gap-3"
+                    >
+                        <input
+                            v-model="item.email"
+                            type="email"
+                            maxlength="255"
+                            placeholder="correo@empresa.com"
+                            class="min-w-[220px] flex-1 rounded border border-[#cbd8e0] px-3 py-2.5 text-sm"
+                        />
+
+                        <label class="inline-flex items-center gap-2 text-sm">
+                            <input
+                                type="radio"
+                                name="primary_email"
+                                :checked="item.is_primary"
+                                @change="setPrimaryEmail(index)"
+                            />
+                            Principal
+                        </label>
+
+                        <button
+                            v-if="form.emails.length > 1"
+                            type="button"
+                            @click="removeEmail(index)"
+                            class="text-sm font-semibold text-[#790000] hover:underline"
+                        >
+                            Quitar
+                        </button>
+
+                        <p
+                            v-if="form.errors[`emails.${index}.email`]"
+                            role="alert"
+                            class="w-full text-sm text-[#790000]"
+                        >
+                            {{ form.errors[`emails.${index}.email`] }}
+                        </p>
+                    </div>
+
+                    <p v-if="form.errors.emails" class="text-sm text-[#790000]">
+                        {{ form.errors.emails }}
+                    </p>
+                </div>
+
+                <!-- Observaciones -->
+                <div class="border-t border-[#dbe4ea] pt-5">
+                    <label class="flex flex-col gap-2 text-sm font-semibold text-[#455f73]">
+                        Observaciones
+                        <textarea
+                            v-model="form.notes"
+                            rows="3"
+                            maxlength="5000"
+                            class="rounded border border-[#cbd8e0] px-3 py-2.5 text-sm"
+                        />
+                        <span v-if="form.errors.notes" class="font-normal text-[#790000]">
+                            {{ form.errors.notes }}
+                        </span>
+                    </label>
+                </div>
+
+                <!-- Auditoría -->
+                <div>
+                    <label class="flex flex-col gap-2 text-sm font-semibold text-[#455f73]">
+                        Motivo de registro (auditoría)
+                        <textarea
+                            v-model="form.reason"
+                            rows="3"
+                            maxlength="5000"
+                            class="rounded border border-[#cbd8e0] px-3 py-2.5 text-sm"
+                        />
+                        <span v-if="form.errors.reason" role="alert" class="font-normal text-[#790000]">
+                            {{ form.errors.reason }}
+                        </span>
+                    </label>
+                </div>
+
+                <!-- Acciones -->
+                <div class="flex flex-wrap items-center gap-3 border-t border-[#dbe4ea] pt-5">
+                    <button
+                        type="submit"
+                        :disabled="form.processing"
+                        class="rounded bg-[#790000] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#5f0000] disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                        {{ form.processing ? 'Guardando...' : 'Crear empresa' }}
+                    </button>
+
+                    <Link
+                        href="/admin/companies"
+                        class="text-sm font-semibold text-[#627d91] hover:underline"
+                    >
+                        Cancelar
+                    </Link>
+                </div>
+
+            </form>
+        </div>
+    </main>
 </template>

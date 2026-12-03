@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'name',
     'nit',
+    'dv',
     'country',
     'city',
     'address',

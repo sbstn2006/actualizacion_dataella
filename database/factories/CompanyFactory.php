@@ -20,6 +20,7 @@ class CompanyFactory extends Factory
     {
         return [
             'name' => fake()->company(),
+            'nit' => null,
             'status' => RecordStatus::Active->value,
         ];
     }

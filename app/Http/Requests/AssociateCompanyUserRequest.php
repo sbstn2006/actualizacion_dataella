@@ -2,8 +2,8 @@
 
 namespace App\Http\Requests;
 
-use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class AssociateCompanyUserRequest extends FormRequest
 {
@@ -23,7 +23,7 @@ class AssociateCompanyUserRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'email' => ['required', 'email', 'max:255'],
+            'user_id' => ['required', 'integer', Rule::exists('users', 'id')],
             'reason' => ['required', 'string', 'max:5000'],
         ];
     }

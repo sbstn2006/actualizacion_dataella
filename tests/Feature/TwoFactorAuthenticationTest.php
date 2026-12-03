@@ -60,17 +60,21 @@ class TwoFactorAuthenticationTest extends TestCase
 
     public function test_user_without_phone_authenticates_with_email_otp_only(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'email' => 'user@example.test',
             'password' => Hash::make('Secret123!'),
         ]);
 
         $loginResponse = $this->post(route('login.post'), [
+            'login_type' => 'internal',
             'email' => 'user@example.test',
             'password' => 'Secret123!',
         ]);
 
-        $loginResponse->assertRedirect(route('otp.verify'));
+        $loginResponse->assertRedirect(route('otp.channels'));
+        $this->assertSame([], $this->sentEmailCodes);
+        $this->post(route('otp.channels.post'), ['channel' => 'email'])
+            ->assertRedirect(route('otp.verify'));
         $this->assertCount(1, $this->sentEmailCodes);
         $emailCode = $this->sentEmailCodes[0];
 
@@ -85,7 +89,7 @@ class TwoFactorAuthenticationTest extends TestCase
 
     public function test_user_with_unverified_phone_authenticates_with_email_otp_only(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'email' => 'unverified-phone@example.test',
             'password' => Hash::make('Secret123!'),
         ]);
@@ -103,9 +107,13 @@ class TwoFactorAuthenticationTest extends TestCase
         ])->save();
 
         $this->post(route('login.post'), [
+            'login_type' => 'internal',
             'email' => 'unverified-phone@example.test',
             'password' => 'Secret123!',
-        ])->assertRedirect(route('otp.verify'));
+        ])->assertRedirect(route('otp.channels'));
+        $this->assertSame([], $this->sentEmailCodes);
+        $this->post(route('otp.channels.post'), ['channel' => 'email'])
+            ->assertRedirect(route('otp.verify'));
 
         $this->post(route('otp.verify.post'), [
             'code' => $this->sentEmailCodes[0],
@@ -117,7 +125,7 @@ class TwoFactorAuthenticationTest extends TestCase
 
     public function test_user_with_verified_phone_but_revoked_consent_authenticates_with_email_otp_only(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'email' => 'revoked-phone@example.test',
             'password' => Hash::make('Secret123!'),
         ]);
@@ -135,9 +143,13 @@ class TwoFactorAuthenticationTest extends TestCase
         ])->save();
 
         $this->post(route('login.post'), [
+            'login_type' => 'internal',
             'email' => 'revoked-phone@example.test',
             'password' => 'Secret123!',
-        ])->assertRedirect(route('otp.verify'));
+        ])->assertRedirect(route('otp.channels'));
+        $this->assertSame([], $this->sentEmailCodes);
+        $this->post(route('otp.channels.post'), ['channel' => 'email'])
+            ->assertRedirect(route('otp.verify'));
 
         $this->post(route('otp.verify.post'), [
             'code' => $this->sentEmailCodes[0],
@@ -147,29 +159,20 @@ class TwoFactorAuthenticationTest extends TestCase
         $this->assertDatabaseCount('login_sms_challenges', 0);
     }
 
-    public function test_user_with_verified_phone_requires_sms_otp_after_email(): void
+    public function test_user_with_verified_phone_can_select_sms_as_the_only_otp_factor(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'email' => '2fa-user@example.test',
             'password' => Hash::make('Secret123!'),
         ]);
 
         $contact = $this->createVerifiedContact($user, '+573001234567');
 
-        $this->post(route('login.post'), [
-            'email' => '2fa-user@example.test',
-            'password' => 'Secret123!',
-        ])->assertRedirect(route('otp.verify'));
-
-        $emailVerifyResponse = $this->post(route('otp.verify.post'), [
-            'code' => $this->sentEmailCodes[0],
-        ]);
-
-        // MUST NOT be authenticated yet!
+        $this->beginSmsLogin('2fa-user@example.test');
         $this->assertGuest();
-        $emailVerifyResponse->assertRedirect(route('otp.sms.verify'));
 
-        // Challenge and outbox dispatch must exist
+        $this->assertCount(0, $this->sentEmailCodes);
+        $this->assertCount(0, $this->sentSmsMessages);
         $this->assertDatabaseCount('login_sms_challenges', 1);
         $this->assertDatabaseCount('phone_verification_dispatches', 1);
 
@@ -188,20 +191,13 @@ class TwoFactorAuthenticationTest extends TestCase
 
     public function test_unauthenticated_user_cannot_access_protected_routes_before_completing_2fa(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'email' => 'step-jump@example.test',
             'password' => Hash::make('Secret123!'),
         ]);
         $this->createVerifiedContact($user, '+573001234567');
 
-        // Login + email OTP verified
-        $this->post(route('login.post'), [
-            'email' => 'step-jump@example.test',
-            'password' => 'Secret123!',
-        ]);
-        $this->post(route('otp.verify.post'), [
-            'code' => $this->sentEmailCodes[0],
-        ]);
+        $this->beginSmsLogin('step-jump@example.test');
 
         // Attempt direct access to protected routes
         $this->get('/')->assertRedirect(route('login'));
@@ -210,7 +206,7 @@ class TwoFactorAuthenticationTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_cannot_access_sms_verify_screen_without_completing_email_factor(): void
+    public function test_cannot_access_sms_verify_screen_without_selecting_sms_channel(): void
     {
         // Direct access without login
         $this->get(route('otp.sms.verify'))
@@ -224,24 +220,18 @@ class TwoFactorAuthenticationTest extends TestCase
 
     public function test_submitting_incorrect_sms_code_fails_and_increments_attempts(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'email' => 'wrong-code@example.test',
             'password' => Hash::make('Secret123!'),
         ]);
         $this->createVerifiedContact($user, '+573001234567');
 
-        $this->post(route('login.post'), [
-            'email' => 'wrong-code@example.test',
-            'password' => 'Secret123!',
-        ]);
-        $this->post(route('otp.verify.post'), [
-            'code' => $this->sentEmailCodes[0],
-        ]);
+        $this->beginSmsLogin('wrong-code@example.test');
 
         app(PhoneVerificationDispatchProcessor::class)->processBatch(10);
 
         $response = $this->post(route('otp.sms.verify.post'), [
-            'code' => '000000',
+            'code' => $this->differentCode($this->sentSmsMessages[0]['code']),
         ]);
 
         $response->assertSessionHasErrors(['code' => 'El código SMS ingresado no es correcto.']);
@@ -254,19 +244,13 @@ class TwoFactorAuthenticationTest extends TestCase
 
     public function test_submitting_expired_sms_code_fails(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'email' => 'expired-sms@example.test',
             'password' => Hash::make('Secret123!'),
         ]);
         $this->createVerifiedContact($user, '+573001234567');
 
-        $this->post(route('login.post'), [
-            'email' => 'expired-sms@example.test',
-            'password' => 'Secret123!',
-        ]);
-        $this->post(route('otp.verify.post'), [
-            'code' => $this->sentEmailCodes[0],
-        ]);
+        $this->beginSmsLogin('expired-sms@example.test');
 
         $challenge = LoginSmsChallenge::query()->firstOrFail();
         $challenge->forceFill(['expires_at' => now()->subMinute()])->save();
@@ -281,29 +265,25 @@ class TwoFactorAuthenticationTest extends TestCase
 
     public function test_five_failed_sms_attempts_locks_access(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'email' => 'lockout@example.test',
             'password' => Hash::make('Secret123!'),
         ]);
         $this->createVerifiedContact($user, '+573001234567');
 
-        $this->post(route('login.post'), [
-            'email' => 'lockout@example.test',
-            'password' => 'Secret123!',
-        ]);
-        $this->post(route('otp.verify.post'), [
-            'code' => $this->sentEmailCodes[0],
-        ]);
+        $this->beginSmsLogin('lockout@example.test');
 
         app(PhoneVerificationDispatchProcessor::class)->processBatch(10);
 
+        $incorrectCode = $this->differentCode($this->sentSmsMessages[0]['code']);
+
         for ($i = 1; $i <= 4; $i++) {
-            $this->post(route('otp.sms.verify.post'), ['code' => '000000'])
+            $this->post(route('otp.sms.verify.post'), ['code' => $incorrectCode])
                 ->assertSessionHasErrors(['code' => 'El código SMS ingresado no es correcto.']);
         }
 
         // 5th attempt locks
-        $this->post(route('otp.sms.verify.post'), ['code' => '000000'])
+        $this->post(route('otp.sms.verify.post'), ['code' => $incorrectCode])
             ->assertSessionHasErrors(['code' => 'Se alcanzó el límite de intentos SMS. El acceso está bloqueado durante una hora.']);
 
         $challenge = LoginSmsChallenge::query()->firstOrFail();
@@ -312,25 +292,19 @@ class TwoFactorAuthenticationTest extends TestCase
         $this->assertTrue($challenge->blocked_until->isFuture());
 
         // Subsequent attempt also fails
-        $this->post(route('otp.sms.verify.post'), ['code' => '000000'])
+        $this->post(route('otp.sms.verify.post'), ['code' => $incorrectCode])
             ->assertSessionHasErrors(['code' => 'Se alcanzó el límite de intentos SMS. El acceso está bloqueado durante una hora.']);
     }
 
     public function test_submitting_valid_sms_code_authenticates_user_and_consumes_challenge(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'email' => 'valid-sms@example.test',
             'password' => Hash::make('Secret123!'),
         ]);
         $this->createVerifiedContact($user, '+573001234567');
 
-        $this->post(route('login.post'), [
-            'email' => 'valid-sms@example.test',
-            'password' => 'Secret123!',
-        ]);
-        $this->post(route('otp.verify.post'), [
-            'code' => $this->sentEmailCodes[0],
-        ]);
+        $this->beginSmsLogin('valid-sms@example.test');
 
         $dispatch = PhoneVerificationDispatch::query()->firstOrFail();
         $this->assertSame(PhoneVerificationDispatchStatus::Queued, $dispatch->status);
@@ -362,19 +336,13 @@ class TwoFactorAuthenticationTest extends TestCase
 
     public function test_sms_code_cannot_be_verified_before_dispatch_is_accepted(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'email' => 'pending-sms@example.test',
             'password' => Hash::make('Secret123!'),
         ]);
         $this->createVerifiedContact($user, '+573001234567');
 
-        $this->post(route('login.post'), [
-            'email' => 'pending-sms@example.test',
-            'password' => 'Secret123!',
-        ]);
-        $this->post(route('otp.verify.post'), [
-            'code' => $this->sentEmailCodes[0],
-        ]);
+        $this->beginSmsLogin('pending-sms@example.test');
 
         $dispatch = PhoneVerificationDispatch::query()->firstOrFail();
         $challenge = LoginSmsChallenge::query()->firstOrFail();
@@ -395,19 +363,13 @@ class TwoFactorAuthenticationTest extends TestCase
 
     public function test_cannot_reuse_consumed_sms_challenge(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'email' => 'reuse@example.test',
             'password' => Hash::make('Secret123!'),
         ]);
         $this->createVerifiedContact($user, '+573001234567');
 
-        $this->post(route('login.post'), [
-            'email' => 'reuse@example.test',
-            'password' => 'Secret123!',
-        ]);
-        $this->post(route('otp.verify.post'), [
-            'code' => $this->sentEmailCodes[0],
-        ]);
+        $this->beginSmsLogin('reuse@example.test');
 
         app(PhoneVerificationDispatchProcessor::class)->processBatch(10);
 
@@ -424,7 +386,9 @@ class TwoFactorAuthenticationTest extends TestCase
         // Attempt to replay the same code with spoofed session
         session([
             'auth.otp_user_id' => $user->getKey(),
-            'auth.email_factor_passed' => true,
+            'auth.otp_channel' => 'sms',
+            'auth.otp_login_type' => 'internal',
+            'auth.otp_company_id' => null,
             'auth.sms_challenge_token' => LoginSmsChallenge::query()->first()->challenge_token,
         ]);
 
@@ -436,19 +400,13 @@ class TwoFactorAuthenticationTest extends TestCase
 
     public function test_resending_sms_code_respects_rate_limit_and_invalidates_prior_challenge(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'email' => 'resend-sms@example.test',
             'password' => Hash::make('Secret123!'),
         ]);
         $this->createVerifiedContact($user, '+573001234567');
 
-        $this->post(route('login.post'), [
-            'email' => 'resend-sms@example.test',
-            'password' => 'Secret123!',
-        ]);
-        $this->post(route('otp.verify.post'), [
-            'code' => $this->sentEmailCodes[0],
-        ]);
+        $this->beginSmsLogin('resend-sms@example.test');
 
         $firstChallenge = LoginSmsChallenge::query()->firstOrFail();
 
@@ -470,19 +428,13 @@ class TwoFactorAuthenticationTest extends TestCase
 
     public function test_revoking_phone_during_2fa_process_safely_terminates_login(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'email' => 'revoked-during@example.test',
             'password' => Hash::make('Secret123!'),
         ]);
         $contact = $this->createVerifiedContact($user, '+573001234567');
 
-        $this->post(route('login.post'), [
-            'email' => 'revoked-during@example.test',
-            'password' => 'Secret123!',
-        ]);
-        $this->post(route('otp.verify.post'), [
-            'code' => $this->sentEmailCodes[0],
-        ]);
+        $this->beginSmsLogin('revoked-during@example.test');
 
         $dispatch = PhoneVerificationDispatch::query()->firstOrFail();
         $smsCode = $dispatch->encrypted_code;
@@ -505,19 +457,13 @@ class TwoFactorAuthenticationTest extends TestCase
 
     public function test_deactivating_phone_during_2fa_process_safely_terminates_login(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'email' => 'deactivated-during@example.test',
             'password' => Hash::make('Secret123!'),
         ]);
         $contact = $this->createVerifiedContact($user, '+573001234567');
 
-        $this->post(route('login.post'), [
-            'email' => 'deactivated-during@example.test',
-            'password' => 'Secret123!',
-        ]);
-        $this->post(route('otp.verify.post'), [
-            'code' => $this->sentEmailCodes[0],
-        ]);
+        $this->beginSmsLogin('deactivated-during@example.test');
 
         $dispatch = PhoneVerificationDispatch::query()->firstOrFail();
         $smsCode = $dispatch->encrypted_code;
@@ -538,19 +484,13 @@ class TwoFactorAuthenticationTest extends TestCase
 
     public function test_outbox_processor_processes_login_sms_dispatches_cleanly(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'email' => 'processor-test@example.test',
             'password' => Hash::make('Secret123!'),
         ]);
         $this->createVerifiedContact($user, '+573001234567');
 
-        $this->post(route('login.post'), [
-            'email' => 'processor-test@example.test',
-            'password' => 'Secret123!',
-        ]);
-        $this->post(route('otp.verify.post'), [
-            'code' => $this->sentEmailCodes[0],
-        ]);
+        $this->beginSmsLogin('processor-test@example.test');
 
         $dispatch = PhoneVerificationDispatch::query()->firstOrFail();
         $this->assertSame(PhoneVerificationDispatchStatus::Queued, $dispatch->status);
@@ -573,7 +513,7 @@ class TwoFactorAuthenticationTest extends TestCase
 
     public function test_outbox_processor_handles_uncertain_result_without_auto_retry(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'email' => 'uncertain-test@example.test',
             'password' => Hash::make('Secret123!'),
         ]);
@@ -590,13 +530,7 @@ class TwoFactorAuthenticationTest extends TestCase
             });
         $this->app->instance(PhoneVerificationSender::class, $uncertainSender);
 
-        $this->post(route('login.post'), [
-            'email' => 'uncertain-test@example.test',
-            'password' => 'Secret123!',
-        ]);
-        $this->post(route('otp.verify.post'), [
-            'code' => $this->sentEmailCodes[0],
-        ]);
+        $this->beginSmsLogin('uncertain-test@example.test');
 
         $processor = app(PhoneVerificationDispatchProcessor::class);
         $counts = $processor->processBatch(10);
@@ -625,7 +559,7 @@ class TwoFactorAuthenticationTest extends TestCase
 
     public function test_rejected_sms_dispatch_cannot_complete_login(): void
     {
-        $user = User::factory()->active()->create([
+        $user = User::factory()->active()->internal()->create([
             'email' => 'rejected-sms@example.test',
             'password' => Hash::make('Secret123!'),
         ]);
@@ -641,13 +575,7 @@ class TwoFactorAuthenticationTest extends TestCase
             });
         $this->app->instance(PhoneVerificationSender::class, $rejectedSender);
 
-        $this->post(route('login.post'), [
-            'email' => 'rejected-sms@example.test',
-            'password' => 'Secret123!',
-        ]);
-        $this->post(route('otp.verify.post'), [
-            'code' => $this->sentEmailCodes[0],
-        ]);
+        $this->beginSmsLogin('rejected-sms@example.test');
 
         $counts = app(PhoneVerificationDispatchProcessor::class)->processBatch(10);
         $this->assertSame(1, $counts['rejected']);
@@ -670,7 +598,7 @@ class TwoFactorAuthenticationTest extends TestCase
 
     public function test_regression_existing_profile_phone_verification_still_works(): void
     {
-        $user = User::factory()->active()->create();
+        $user = User::factory()->active()->internal()->create();
 
         // Simulate local profile phone registration
         config(['services.phone_verification.driver' => 'simulated']);
@@ -706,5 +634,22 @@ class TwoFactorAuthenticationTest extends TestCase
         ])->save();
 
         return $contact;
+    }
+
+    private function beginSmsLogin(string $email): void
+    {
+        $this->post(route('login.post'), [
+            'login_type' => 'internal',
+            'email' => $email,
+            'password' => 'Secret123!',
+        ])->assertRedirect(route('otp.channels'));
+
+        $this->post(route('otp.channels.post'), ['channel' => 'sms'])
+            ->assertRedirect(route('otp.sms.verify'));
+    }
+
+    private function differentCode(string $code): string
+    {
+        return ($code[0] === '0' ? '1' : '0').substr($code, 1);
     }
 }

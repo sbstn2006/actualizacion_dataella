@@ -5,6 +5,9 @@ import Icon from '../../Components/Icon.vue';
 
 // useForm de Inertia gestiona el estado, los errores y el loading automáticamente
 const form = useForm({
+  login_type: 'company',
+  nit: '',
+  dv: '',
   email: '',
   password: '',
   remember: false,
@@ -50,11 +53,80 @@ function handleSubmit() {
             Inicio de sesión
           </h1>
           <p class="mt-1 text-sm text-[#8d8d8d]">
-            Ingresa tus credenciales y confirma el código solicitado para tu correo.
+            Ingresa tus credenciales y elige dónde recibir tu código de verificación.
           </p>
         </div>
 
         <form class="flex flex-col gap-5" @submit.prevent="handleSubmit">
+          <fieldset class="grid grid-cols-2 gap-2 text-sm">
+            <legend class="sr-only">Tipo de cuenta</legend>
+            <button
+              type="button"
+              :aria-pressed="form.login_type === 'company'"
+              class="border px-3 py-2 font-semibold transition-colors"
+              :class="form.login_type === 'company'
+                ? 'border-[#790000] bg-[#790000] text-white'
+                : 'border-[#cfcfcf] text-[#45566a] hover:border-[#790000]'"
+              @click="form.login_type = 'company'"
+            >
+              Cuenta de empresa
+            </button>
+            <button
+              type="button"
+              :aria-pressed="form.login_type === 'internal'"
+              class="border px-3 py-2 font-semibold transition-colors"
+              :class="form.login_type === 'internal'
+                ? 'border-[#790000] bg-[#790000] text-white'
+                : 'border-[#cfcfcf] text-[#45566a] hover:border-[#790000]'"
+              @click="form.login_type = 'internal'"
+            >
+              Personal DATAella
+            </button>
+          </fieldset>
+
+          <div v-if="form.login_type === 'company'" class="grid grid-cols-[1fr_5rem] gap-3">
+            <label
+              class="flex flex-col gap-1 border-b pb-2 text-sm transition-colors"
+              :class="form.errors.nit ? 'border-rose-400' : 'border-[#cfcfcf] focus-within:border-[#790000]'"
+            >
+              <span class="text-xs font-semibold text-[#790000]">NIT de la empresa</span>
+              <input
+                v-model="form.nit"
+                class="w-full bg-transparent text-[#333] outline-none placeholder:text-[#a0a0a0] text-sm"
+                type="text"
+                inputmode="numeric"
+                autocomplete="off"
+                maxlength="15"
+                pattern="[0-9]{1,15}"
+                placeholder="Sin puntos ni guiones"
+                required
+              />
+              <span v-if="form.errors.nit" role="alert" class="text-xs font-normal text-[#790000]">
+                {{ form.errors.nit }}
+              </span>
+            </label>
+            <label
+              class="flex flex-col gap-1 border-b pb-2 text-sm transition-colors"
+              :class="form.errors.dv ? 'border-rose-400' : 'border-[#cfcfcf] focus-within:border-[#790000]'"
+            >
+              <span class="text-xs font-semibold text-[#790000]">DV</span>
+              <input
+                v-model="form.dv"
+                class="w-full bg-transparent text-[#333] outline-none placeholder:text-[#a0a0a0] text-sm"
+                type="text"
+                inputmode="numeric"
+                autocomplete="off"
+                maxlength="1"
+                pattern="[0-9]"
+                placeholder="0"
+                required
+              />
+              <span v-if="form.errors.dv" role="alert" class="text-xs font-normal text-[#790000]">
+                {{ form.errors.dv }}
+              </span>
+            </label>
+          </div>
+
           <!-- Email Field -->
           <label
             class="flex items-center gap-3 border-b pb-2 text-sm transition-colors"

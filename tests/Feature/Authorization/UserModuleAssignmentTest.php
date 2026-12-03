@@ -298,7 +298,7 @@ class UserModuleAssignmentTest extends TestCase
 
         $this->actingAs($administrator)
             ->post(route('admin.companies.user-access.users.associate', $company->getKey()), [
-                'email' => $unassociated->email,
+                'user_id' => $unassociated->getKey(),
                 'reason' => 'Alta autorizada',
             ])
             ->assertRedirect();

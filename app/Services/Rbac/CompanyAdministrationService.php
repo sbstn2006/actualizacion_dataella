@@ -160,7 +160,7 @@ class CompanyAdministrationService
             ->get(['id', 'name', 'email', 'role_id']);
     }
 
-   /**
+    /**
      * @param  array<string, mixed>  $nameOrData
      */
     public function createCompany(User $actor, string|array $nameOrData, ?string $reason = null): Company
@@ -175,6 +175,7 @@ class CompanyAdministrationService
             $company = Company::query()->create([
                 'name' => trim((string) $data['name']),
                 'nit' => $this->nullableTrim($data['nit'] ?? null),
+                'dv' => $this->nullableTrim($data['dv'] ?? null),
                 'country' => $this->nullableTrim($data['country'] ?? null),
                 'city' => $this->nullableTrim($data['city'] ?? null),
                 'address' => $this->nullableTrim($data['address'] ?? null),
@@ -190,6 +191,9 @@ class CompanyAdministrationService
                 $this->syncCompanyEmails($company, $data['emails']);
             }
 
+            $emails = $company->emails()->get();
+            $company->setRelation('emails', $emails);
+
             $this->recordAudit(
                 $lockedActor,
                 $company,
@@ -202,16 +206,28 @@ class CompanyAdministrationService
                 [
                     'name' => $company->name,
                     'nit' => $company->nit,
+                    'dv' => $company->dv,
+                    'country' => $company->country,
+                    'city' => $company->city,
+                    'address' => $company->address,
+                    'phone' => $company->phone,
+                    'website' => $company->website,
+                    'prefix' => $company->prefix,
+                    'notes' => $company->notes,
                     'commercial_status' => $company->commercial_status,
                     'status' => $company->status->value,
+                    'emails' => $emails->map(fn (CompanyEmail $email): array => [
+                        'email' => $email->email,
+                        'is_primary' => (bool) $email->is_primary,
+                    ])->all(),
                 ],
             );
 
-            return $company->load('emails');
+            return $company;
         });
     }
 
-/**
+    /**
      * @param  array<string, mixed>  $nameOrData
      */
     public function updateCompany(
@@ -229,6 +245,7 @@ class CompanyAdministrationService
             $previous = [
                 'name' => $company->name,
                 'nit' => $company->nit,
+                'dv' => $company->dv,
                 'country' => $company->country,
                 'city' => $company->city,
                 'address' => $company->address,
@@ -238,10 +255,21 @@ class CompanyAdministrationService
                 'notes' => $company->notes,
                 'commercial_status' => $company->commercial_status,
             ];
+            $previousEmails = $company->emails()->get()
+                ->map(fn (CompanyEmail $email): array => [
+                    'email' => $email->email,
+                    'is_primary' => (bool) $email->is_primary,
+                ])
+                ->all();
 
             $newData = [
                 'name' => trim((string) ($data['name'] ?? $company->name)),
                 'nit' => array_key_exists('nit', $data) ? $this->nullableTrim($data['nit']) : $company->nit,
+                'dv' => array_key_exists('dv', $data)
+                    ? $this->nullableTrim($data['dv'])
+                    : (array_key_exists('nit', $data) && $this->nullableTrim($data['nit']) === null
+                        ? null
+                        : $company->dv),
                 'country' => array_key_exists('country', $data) ? $this->nullableTrim($data['country']) : $company->country,
                 'city' => array_key_exists('city', $data) ? $this->nullableTrim($data['city']) : $company->city,
                 'address' => array_key_exists('address', $data) ? $this->nullableTrim($data['address']) : $company->address,
@@ -258,6 +286,12 @@ class CompanyAdministrationService
             if (array_key_exists('emails', $data) && is_array($data['emails'])) {
                 $emailsChanged = $this->syncCompanyEmails($company, $data['emails']);
             }
+
+            $emails = $company->emails()->get();
+            $newEmails = $emails->map(fn (CompanyEmail $email): array => [
+                'email' => $email->email,
+                'is_primary' => (bool) $email->is_primary,
+            ])->all();
 
             $fieldsChanged = $previous !== $newData;
             $result = ($fieldsChanged || $emailsChanged)
@@ -281,11 +315,13 @@ class CompanyAdministrationService
                 [
                     'previous' => $previous,
                     'new' => $newData,
+                    'previous_emails' => $previousEmails,
+                    'new_emails' => $newEmails,
                     'emails_updated' => $emailsChanged,
                 ],
             );
 
-            return $company->load('emails');
+            return $company->setRelation('emails', $emails);
         });
     }
 
@@ -853,6 +889,7 @@ class CompanyAdministrationService
             'metadata' => $metadata === [] ? null : $metadata,
         ]);
     }
+
     private function nullableTrim(mixed $value): ?string
     {
         if (! is_string($value)) {

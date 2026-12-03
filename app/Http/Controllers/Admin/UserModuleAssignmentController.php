@@ -32,6 +32,13 @@ class UserModuleAssignmentController extends Controller
                 ? route('home')
                 : route('admin.companies.show', $companyId),
             'users' => $data['users'],
+            'eligibleUsers' => $data['eligible_users']
+                ->map(fn (User $user): array => [
+                    'id' => (int) $user->getKey(),
+                    'name' => $user->name,
+                    'email' => $user->email,
+                ])
+                ->all(),
             'coverage' => $data['coverage'],
             'canManage' => $data['canManage'],
             'history' => $data['history']
@@ -59,7 +66,7 @@ class UserModuleAssignmentController extends Controller
         $service->associateCompanyUser(
             $this->authenticatedUser($request),
             $companyId,
-            $data['email'],
+            $data['user_id'],
             $data['reason'],
         );
 

@@ -33,6 +33,16 @@ class CompanyAdministrationTest extends TestCase
         $this->actingAs($root)
             ->post(route('admin.companies.store'), [
                 'name' => 'Acme Example',
+                'nit' => '900373913',
+                'dv' => '4',
+                'country' => 'Colombia',
+                'city' => 'Bogotá',
+                'address' => 'Calle 1 # 2-3',
+                'phone' => '+57 601 555 0100',
+                'website' => 'https://acme.example',
+                'prefix' => 'ACM',
+                'notes' => 'Cuenta de pruebas',
+                'commercial_status' => 'lead',
                 'reason' => 'Alta inicial',
             ])
             ->assertRedirect();
@@ -43,6 +53,17 @@ class CompanyAdministrationTest extends TestCase
             ->sole();
 
         $this->assertSame(RecordStatus::Active, $company->status);
+        $this->assertSame('900373913', $company->nit);
+        $this->assertSame('4', $company->dv);
+        $this->assertSame('Colombia', $company->country);
+        $this->assertSame('Bogotá', $company->city);
+        $this->assertSame('Calle 1 # 2-3', $company->address);
+        $this->assertSame('+57 601 555 0100', $company->phone);
+        $this->assertSame('https://acme.example', $company->website);
+        $this->assertSame('ACM', $company->prefix);
+        $this->assertSame('Cuenta de pruebas', $company->notes);
+        $this->assertSame('lead', $company->commercial_status);
+        $this->assertSame('4', $createAudit->metadata['dv']);
         $this->assertSame($root->getKey(), $createAudit->actor_user_id);
         $this->assertSame($company->getKey(), $createAudit->company_id);
         $this->assertSame('Alta inicial', $createAudit->reason);
@@ -63,6 +84,107 @@ class CompanyAdministrationTest extends TestCase
         $this->assertSame($company->getKey(), $viewAudit->company_id);
     }
 
+    public function test_company_nit_can_be_omitted_but_a_dv_cannot_be_submitted_alone(): void
+    {
+        $this->seed(RbacSeeder::class);
+        $root = $this->userWithRole(RoleCode::Root);
+
+        $this->actingAs($root)
+            ->post(route('admin.companies.store'), [
+                'name' => 'Company Without NIT',
+                'nit' => '',
+                'dv' => '',
+            ])
+            ->assertRedirect();
+
+        $company = Company::query()->where('name', 'Company Without NIT')->firstOrFail();
+        $this->assertNull($company->nit);
+        $this->assertNull($company->dv);
+
+        $this->actingAs($root)
+            ->postJson(route('admin.companies.store'), [
+                'name' => 'Company With DV Only',
+                'dv' => '4',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('dv');
+
+        $this->assertDatabaseMissing('companies', ['name' => 'Company With DV Only']);
+    }
+
+    public function test_company_creation_rejects_an_incorrect_nit_verification_digit(): void
+    {
+        $this->seed(RbacSeeder::class);
+        $root = $this->userWithRole(RoleCode::Root);
+
+        $this->actingAs($root)
+            ->postJson(route('admin.companies.store'), [
+                'name' => 'Invalid DV Company',
+                'nit' => '900373913',
+                'dv' => '5',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors([
+                'dv' => 'El dígito de verificación no corresponde al NIT.',
+            ]);
+
+        $this->assertDatabaseMissing('companies', ['name' => 'Invalid DV Company']);
+    }
+
+    public function test_company_email_addresses_continue_to_sync_on_create_and_update(): void
+    {
+        $this->seed(RbacSeeder::class);
+        $root = $this->userWithRole(RoleCode::Root);
+        $service = $this->app->make(CompanyAdministrationService::class);
+
+        $company = $service->createCompany($root, [
+            'name' => 'Email Sync Company',
+            'emails' => [
+                ['email' => 'first@example.test', 'is_primary' => true],
+            ],
+        ]);
+        $this->assertSame(['first@example.test'], $company->emails->pluck('email')->all());
+
+        $updatedCompany = $service->updateCompany($root, (int) $company->getKey(), [
+            'name' => 'Email Sync Company',
+            'emails' => [
+                ['email' => 'second@example.test', 'is_primary' => true],
+            ],
+        ]);
+
+        $this->assertSame(['second@example.test'], $updatedCompany->emails->pluck('email')->all());
+        $this->assertDatabaseMissing('company_emails', [
+            'company_id' => $company->getKey(),
+            'email' => 'first@example.test',
+        ]);
+        $this->assertDatabaseHas('company_emails', [
+            'company_id' => $company->getKey(),
+            'email' => 'second@example.test',
+            'is_primary' => true,
+        ]);
+    }
+
+    public function test_clearing_company_nit_also_clears_its_verification_digit(): void
+    {
+        $this->seed(RbacSeeder::class);
+        $root = $this->userWithRole(RoleCode::Root);
+        $company = Company::factory()->create([
+            'nit' => '900373913',
+            'dv' => '4',
+        ]);
+
+        $this->actingAs($root)
+            ->put(route('admin.companies.update', $company->getKey()), [
+                'name' => $company->name,
+                'nit' => '',
+                'dv' => '',
+            ])
+            ->assertRedirect();
+
+        $this->assertNull($company->refresh()->nit);
+        $this->assertNull($company->dv);
+    }
+
     public function test_administrator_can_manage_an_assigned_company_and_assign_a_commercial_scope(): void
     {
         $this->seed(RbacSeeder::class);
@@ -70,7 +192,11 @@ class CompanyAdministrationTest extends TestCase
         $administrator = $this->userWithRole(RoleCode::DataellaAdministrator);
         $clientAdministrator = $this->userWithRole(RoleCode::DataellaAdministrator);
         $commercial = $this->userWithRole(RoleCode::DataellaCommercial);
-        $company = Company::factory()->create(['name' => 'Assigned Company']);
+        $company = Company::factory()->create([
+            'name' => 'Assigned Company',
+            'nit' => '900373913',
+            'dv' => '4',
+        ]);
         $this->grant(
             $administrator,
             $company,
@@ -81,6 +207,16 @@ class CompanyAdministrationTest extends TestCase
         $this->actingAs($administrator)
             ->put(route('admin.companies.update', $company->getKey()), [
                 'name' => 'Updated Company',
+                'nit' => '900373913',
+                'dv' => '4',
+                'country' => 'Colombia',
+                'city' => 'Medellín',
+                'address' => 'Carrera 10 # 20-30',
+                'phone' => '+57 604 555 0100',
+                'website' => 'https://updated.example',
+                'prefix' => 'UPD',
+                'notes' => 'Datos actualizados',
+                'commercial_status' => 'lead',
                 'reason' => 'Cambio de razón comercial',
             ])
             ->assertRedirect();
@@ -115,6 +251,21 @@ class CompanyAdministrationTest extends TestCase
             ->sole();
 
         $this->assertSame('Updated Company', $company->refresh()->name);
+        $this->assertSame('900373913', $company->nit);
+        $this->assertSame('4', $company->dv);
+        $this->assertSame('Colombia', $company->country);
+        $this->assertSame('Medellín', $company->city);
+        $this->assertSame('Carrera 10 # 20-30', $company->address);
+        $this->assertSame('+57 604 555 0100', $company->phone);
+        $this->assertSame('https://updated.example', $company->website);
+        $this->assertSame('UPD', $company->prefix);
+        $this->assertSame('Datos actualizados', $company->notes);
+        $this->assertSame('lead', $company->commercial_status);
+        $updateAudit = CompanyAdministrationAudit::query()
+            ->where('action', CompanyAdministrationAuditAction::CompanyUpdated->value)
+            ->firstOrFail();
+        $this->assertSame('4', $updateAudit->metadata['previous']['dv']);
+        $this->assertSame('4', $updateAudit->metadata['new']['dv']);
         $this->assertSame($commercial->getKey(), $grant->actor_user_id);
         $this->assertSame(CompanyAccessScope::Commercial, $grant->scope_type);
         $this->assertDatabaseCount('dataella_company_access_grants', 3);

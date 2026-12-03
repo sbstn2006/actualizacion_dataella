@@ -55,7 +55,13 @@ class BootstrapRootCommand extends Command
             }
 
             $user = User::query()
-                ->whereRaw('LOWER(email) = ?', [$email])
+                ->where('email_scope', 0)
+                ->where('email_normalized', $email)
+                ->whereNull('company_id')
+                ->where(function ($query): void {
+                    $query->whereNull('identity_type')
+                        ->orWhere('identity_type', IdentityType::DataellaEmployee->value);
+                })
                 ->lockForUpdate()
                 ->first();
 

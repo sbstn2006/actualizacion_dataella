@@ -45,6 +45,7 @@ class UserAccessAssignmentService
      * @return array{
      *     company: Company,
      *     users: LengthAwarePaginator,
+     *     eligible_users: Collection<int, User>,
      *     modules: Collection<int, Module>,
      *     coverage: list<array{id: int, name: string, code: string, sources: list<array<string, int|string|null>>}>,
      *     history: Collection<int, UserAccessAssignmentEvent>
@@ -54,6 +55,8 @@ class UserAccessAssignmentService
     {
         $company = $this->companyForActor($actor, $companyId, false, false);
         $now = now();
+        $canManage = $actor->can(SystemPermissionCode::CompanyUsersManage->value)
+            && $actor->can(SystemPermissionCode::UserModuleAssignmentsManage->value);
         $coverage = $this->contractManagement->coverageForAuthorizedCompany($company, $now);
         $coverageByModule = collect($coverage)->keyBy('id');
         $windowStarts = $this->coverageWindowStarts($company, $now);
@@ -154,14 +157,30 @@ class UserAccessAssignmentService
                 })->values()->all(),
             ];
         });
+        $eligibleUsers = $canManage
+            ? User::query()
+                ->whereNull('company_id')
+                ->where('identity_type', IdentityType::CompanyEmployee->value)
+                ->where('idEstado', User::ACTIVE_STATE_ID)
+                ->whereHas('role', function (Builder $query): void {
+                    $query->where('status', RecordStatus::Active->value)
+                        ->whereIn('code', [
+                            RoleCode::CompanyAdministrator->value,
+                            RoleCode::OperationalUser->value,
+                        ]);
+                })
+                ->orderBy('name')
+                ->orderBy('id')
+                ->get(['id', 'name', 'email'])
+            : collect();
 
         return [
             'company' => $company,
             'users' => $users,
+            'eligible_users' => $eligibleUsers,
             'modules' => $modules,
             'coverage' => $coverage,
-            'canManage' => $actor->can(SystemPermissionCode::CompanyUsersManage->value)
-                && $actor->can(SystemPermissionCode::UserModuleAssignmentsManage->value),
+            'canManage' => $canManage,
             'history' => UserAccessAssignmentEvent::query()
                 ->where('company_id', $company->getKey())
                 ->with([
@@ -177,27 +196,27 @@ class UserAccessAssignmentService
         ];
     }
 
-    public function associateCompanyUser(User $actor, int $companyId, string $email, string $reason): User
+    public function associateCompanyUser(User $actor, int $companyId, int $userId, string $reason): User
     {
-        return DB::transaction(function () use ($actor, $companyId, $email, $reason): User {
+        return DB::transaction(function () use ($actor, $companyId, $userId, $reason): User {
             $lockedActor = $this->lockActor($actor);
             $company = $this->companyForActor($lockedActor, $companyId, true, true);
             $this->authorizePermission($lockedActor, SystemPermissionCode::CompanyUsersManage);
             $target = User::query()
-                ->where('email', mb_strtolower(trim($email)))
+                ->whereKey($userId)
                 ->lockForUpdate()
                 ->first();
 
             if ($target === null || $target->is($lockedActor)) {
                 throw ValidationException::withMessages([
-                    'email' => 'No se encontró una identidad elegible para asociar.',
+                    'user_id' => 'No se encontró una identidad elegible para asociar.',
                 ]);
             }
 
             if (! $this->isEligibleCompanyUser($target)
                 || $target->identity_type !== IdentityType::CompanyEmployee) {
                 throw ValidationException::withMessages([
-                    'email' => 'La identidad debe estar activa, ser empleado de empresa y no pertenecer ya a otra empresa.',
+                    'user_id' => 'La identidad debe estar activa, ser empleado de empresa y no pertenecer ya a otra empresa.',
                 ]);
             }
 
@@ -216,7 +235,7 @@ class UserAccessAssignmentService
 
             if ($target->company_id !== null) {
                 throw ValidationException::withMessages([
-                    'email' => 'La identidad ya pertenece a otra empresa y no puede trasladarse.',
+                    'user_id' => 'La identidad ya pertenece a otra empresa y no puede trasladarse.',
                 ]);
             }
 

@@ -29,6 +29,12 @@ use Inertia\Inertia;
 
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
 Route::post('/login', [AuthController::class, 'login'])->middleware('guest')->name('login.post');
+Route::get('/login/otp-channel', [AuthController::class, 'showOtpChannels'])
+    ->middleware('guest')
+    ->name('otp.channels');
+Route::post('/login/otp-channel', [AuthController::class, 'chooseOtpChannel'])
+    ->middleware('guest')
+    ->name('otp.channels.post');
 Route::get('/login/verify', [AuthController::class, 'showVerifyCode'])
     ->middleware('guest')
     ->name('otp.verify');

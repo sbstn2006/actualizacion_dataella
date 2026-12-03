@@ -117,6 +117,7 @@ class CompanyAdministrationController extends Controller
                 'id' => (int) $company->getKey(),
                 'name' => $company->name,
                 'nit' => $company->nit,
+                'dv' => $company->dv,
                 'country' => $company->country,
                 'city' => $company->city,
                 'address' => $company->address,

@@ -15,6 +15,10 @@ const props = defineProps({
     type: Object,
     required: true,
   },
+  eligibleUsers: {
+    type: Array,
+    default: () => [],
+  },
   coverage: {
     type: Array,
     default: () => [],
@@ -31,7 +35,7 @@ const props = defineProps({
 
 const page = usePage();
 const flash = computed(() => page.props.flash ?? {});
-const associationForm = useForm({ email: '', reason: '' });
+const associationForm = useForm({ user_id: '', reason: '' });
 const userForms = reactive({});
 
 function userForm(userId) {
@@ -140,9 +144,14 @@ function dateLabel(value) {
         </p>
         <form class="mt-4 grid gap-4 md:grid-cols-3" @submit.prevent="associateUser">
           <label class="flex flex-col gap-2 text-sm font-semibold text-[#455f73]">
-            Correo electrónico
-            <input v-model="associationForm.email" type="email" required maxlength="255" class="rounded border border-[#cbd8e0] px-3 py-2.5" />
-            <span v-if="associationForm.errors.email" role="alert" class="font-normal text-[#790000]">{{ associationForm.errors.email }}</span>
+            Identidad de empresa sin asociar
+            <select v-model="associationForm.user_id" required class="rounded border border-[#cbd8e0] px-3 py-2.5">
+              <option value="" disabled>Selecciona una identidad</option>
+              <option v-for="user in eligibleUsers" :key="user.id" :value="user.id">
+                {{ user.name }} · {{ user.email }} · ID {{ user.id }}
+              </option>
+            </select>
+            <span v-if="associationForm.errors.user_id" role="alert" class="font-normal text-[#790000]">{{ associationForm.errors.user_id }}</span>
           </label>
           <label class="flex flex-col gap-2 text-sm font-semibold text-[#455f73] md:col-span-2">
             Motivo de asociación

@@ -47,6 +47,32 @@ class BootstrapRootCommandTest extends TestCase
         $this->assertNotNull($audit->created_at);
     }
 
+    public function test_bootstrap_selects_the_internal_account_when_a_company_user_shares_its_email(): void
+    {
+        $this->seed(RbacSeeder::class);
+        $internalUser = User::factory()->active()->create([
+            'email' => 'shared@example.test',
+        ]);
+        $company = Company::factory()->create();
+        $companyUser = User::factory()->active()->create([
+            'email' => 'shared@example.test',
+            'company_id' => $company->getKey(),
+            'identity_type' => IdentityType::CompanyEmployee,
+        ]);
+
+        $this->artisan('rbac:bootstrap-root', [
+            'email' => 'shared@example.test',
+            'operator' => 'release-operator-42',
+            '--confirm' => true,
+        ])->assertExitCode(0);
+
+        $this->assertSame(
+            RoleCode::Root->value,
+            $internalUser->refresh()->role()->value('code'),
+        );
+        $this->assertNull($companyUser->refresh()->role_id);
+    }
+
     public function test_bootstrap_requires_explicit_confirmation_and_does_not_change_the_account(): void
     {
         $this->seed(RbacSeeder::class);
