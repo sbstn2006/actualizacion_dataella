@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive } from 'vue';
+import { computed, reactive, watch } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 
 const props = defineProps({
@@ -13,10 +13,9 @@ const IVA_RATE = 0.19;
 
 const form = reactive({
   entityType: 'client', // 'client' | 'lead'
-  idEmpresa: props.companies.length === 1 ? props.companies[0].id : '',
+  idEmpresa: props.companies.find((company) => company.commercial_status === 'client' && company.status === 'active')?.id ?? '',
   nombre: '',
   nombre_proyecto: '',
-  fecha_presupuesto: new Date().toISOString().slice(0, 10),
   vigencia: '',
   representante: props.defaultRepresentative,
   correo: '',
@@ -34,6 +33,17 @@ const form = reactive({
       observacion_edit: '',
     },
   ],
+});
+
+const availableCompanies = computed(() => props.companies.filter((company) => (
+  company.status === 'active'
+  && company.commercial_status === (form.entityType === 'lead' ? 'lead' : 'client')
+)));
+
+watch(() => form.entityType, () => {
+  if (!availableCompanies.value.some((company) => Number(company.id) === Number(form.idEmpresa))) {
+    form.idEmpresa = availableCompanies.value[0]?.id ?? '';
+  }
 });
 
 function addItem() {
@@ -156,10 +166,13 @@ function submit() {
         </label>
         <select v-model="form.idEmpresa" class="w-full border rounded px-3 py-2" required>
           <option value="">Seleccione...</option>
-          <option v-for="c in companies" :key="c.id" :value="c.id">
+          <option v-for="c in availableCompanies" :key="c.id" :value="c.id">
             {{ c.name ?? c.nombre }}
           </option>
         </select>
+        <p v-if="availableCompanies.length === 0" class="mt-1 text-xs text-gray-600">
+          No hay {{ form.entityType === 'lead' ? 'leads' : 'clientes' }} activos dentro de tu alcance.
+        </p>
       </div>
 
       <div>
@@ -170,11 +183,6 @@ function submit() {
       <div>
         <label class="block text-sm font-medium mb-1">Proyecto</label>
         <input type="text" v-model="form.nombre_proyecto" class="w-full border rounded px-3 py-2" />
-      </div>
-
-      <div>
-        <label class="block text-sm font-medium mb-1">Fecha presupuesto</label>
-        <input type="date" v-model="form.fecha_presupuesto" class="w-full border rounded px-3 py-2" />
       </div>
 
       <div>

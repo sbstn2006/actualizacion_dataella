@@ -2,20 +2,29 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\IdentityType;
+use App\Enums\SystemPermissionCode;
+use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StorePresupuestoRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user() !== null;
+        $user = $this->user();
+
+        return $user instanceof User
+            && $user->identity_type === IdentityType::DataellaEmployee
+            && ($user->can(SystemPermissionCode::CommercialPortfolioManage->value)
+                || $user->can(SystemPermissionCode::ClientsManage->value));
     }
 
     public function rules(): array
     {
         return [
             'nombre' => ['required', 'string', 'max:255'],
-            'idEmpresa' => ['required', 'integer'],
+            'idEmpresa' => ['required', 'integer', Rule::exists('companies', 'id')],
             'vigencia' => ['nullable', 'date'],
             'formaPago' => ['nullable', 'string', 'max:50'],
             'cantidadCuotas' => ['nullable', 'integer', 'min:0'],
@@ -23,8 +32,13 @@ class StorePresupuestoRequest extends FormRequest
             'representante' => ['nullable', 'string', 'max:255'],
             'correo' => ['nullable', 'email', 'max:255'],
             'observacion' => ['nullable', 'string', 'max:2000'],
-            'idEstado' => ['nullable', 'integer'],
-            'idPresupuestoPrincipal' => ['nullable', 'integer'],
+            'idEstado' => ['nullable', 'integer', Rule::in([0, 1])],
+            'idPresupuestoPrincipal' => [
+                'nullable',
+                'integer',
+                Rule::exists('presupuestos', 'id')
+                    ->where('idEmpresa', $this->input('idEmpresa')),
+            ],
             'crea_proyecto' => ['nullable', 'boolean'],
             'nombre_proyecto' => ['nullable', 'string', 'max:255'],
 

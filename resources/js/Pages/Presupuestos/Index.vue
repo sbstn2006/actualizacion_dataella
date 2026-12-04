@@ -1,6 +1,6 @@
 <script setup>
 import { reactive } from 'vue';
-import { Link, router } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 
 const props = defineProps({
   presupuestos: { type: Object, required: true },
@@ -37,22 +37,21 @@ function toggleActive(presupuesto) {
   router.patch(`/presupuestos/${presupuesto.id}/toggle-active`, {}, { preserveScroll: true });
 }
 
-function deletePresupuesto(presupuesto) {
-  if (!window.confirm(`¿Eliminar el presupuesto #${presupuesto.id} (${presupuesto.nombre})?`)) {
-    return;
-  }
-  router.delete(`/presupuestos/${presupuesto.id}`, { preserveScroll: true });
-}
-
 function formatMoney(val) {
   return Number(val || 0).toLocaleString('es-CO', {
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   });
 }
+
+function paginationLabel(label) {
+  return label.replace('&laquo;', '‹').replace('&raquo;', '›');
+}
 </script>
 
 <template>
+  <Head title="Presupuestos - DATAella" />
+
   <div class="space-y-6 p-6">
     <div class="flex items-center justify-end">
       <Link
@@ -73,9 +72,9 @@ function formatMoney(val) {
 
       <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
         <div class="md:col-span-5">
-          <label class="block text-xs font-medium text-gray-600 mb-1">Cliente</label>
+          <label class="block text-xs font-medium text-gray-600 mb-1">Cliente o lead</label>
           <select v-model="filterForm.idEmpresa" class="w-full border rounded px-3 py-2 text-sm">
-            <option value="">Todos los clientes</option>
+            <option value="">Todos los clientes y leads</option>
             <option v-for="c in companies" :key="c.id" :value="c.id">
               {{ c.name ?? c.nombre }}
             </option>
@@ -123,10 +122,8 @@ function formatMoney(val) {
               <th class="py-3 px-2">Representante</th>
               <th class="py-3 px-2">Total</th>
               <th class="py-3 px-2">Acepta presupuesto</th>
-              <th class="py-3 px-2 text-center">Imprimir</th>
               <th class="py-3 px-2 text-center">Activar</th>
               <th class="py-3 px-2 text-center">Ver</th>
-              <th class="py-3 px-2 text-center">Eliminar</th>
             </tr>
           </thead>
           <tbody class="divide-y">
@@ -139,17 +136,6 @@ function formatMoney(val) {
               <td class="py-3 px-2">{{ p.representante ?? '-' }}</td>
               <td class="py-3 px-2">{{ formatMoney(p.total) }}</td>
               <td class="py-3 px-2">{{ p.acepta_presupuesto ?? '' }}</td>
-
-              <td class="py-3 px-2 text-center">
-                <a
-                  :href="`/presupuestos/${p.id}/pdf`"
-                  target="_blank"
-                  class="inline-flex items-center justify-center w-8 h-8 rounded bg-red-600 text-white text-xs font-semibold"
-                  title="Imprimir PDF"
-                >
-                  PDF
-                </a>
-              </td>
 
               <td class="py-3 px-2 text-center">
                 <button
@@ -167,32 +153,42 @@ function formatMoney(val) {
                 <Link
                   :href="`/presupuestos/${p.id}`"
                   class="inline-flex items-center justify-center w-8 h-8 rounded bg-purple-700 text-white text-xs font-semibold"
-                  title="Ver / Editar"
+                  title="Ver presupuesto"
                 >
                   Ver
                 </Link>
               </td>
-
-              <td class="py-3 px-2 text-center">
-                <button
-                  type="button"
-                  @click="deletePresupuesto(p)"
-                  class="inline-flex items-center justify-center w-8 h-8 rounded bg-red-600 text-white text-xs font-semibold"
-                  title="Eliminar"
-                >
-                  ✕
-                </button>
-              </td>
             </tr>
 
             <tr v-if="!presupuestos.data || presupuestos.data.length === 0">
-              <td colspan="12" class="py-6 text-center text-gray-500">
+              <td colspan="10" class="py-6 text-center text-gray-500">
                 No hay presupuestos registrados con los filtros actuales.
               </td>
             </tr>
           </tbody>
         </table>
       </div>
+
+      <nav
+        v-if="presupuestos.links && presupuestos.links.length > 3"
+        aria-label="Paginación de presupuestos"
+        class="flex flex-wrap items-center justify-center gap-1 border-t px-4 py-3"
+      >
+        <template v-for="link in presupuestos.links" :key="`${link.label}-${link.url}`">
+          <Link
+            v-if="link.url"
+            :href="link.url"
+            :aria-current="link.active ? 'page' : undefined"
+            :class="link.active ? 'bg-red-900 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'"
+            class="rounded border px-3 py-1.5 text-xs font-semibold"
+          >
+            {{ paginationLabel(link.label) }}
+          </Link>
+          <span v-else class="rounded border px-3 py-1.5 text-xs text-gray-400">
+            {{ paginationLabel(link.label) }}
+          </span>
+        </template>
+      </nav>
     </div>
   </div>
 </template>

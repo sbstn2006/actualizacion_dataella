@@ -2,9 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\IdentityType;
+use App\Enums\RecordStatus;
+use App\Enums\SystemPermissionCode;
 use App\Http\Requests\StorePresupuestoRequest;
 use App\Models\Company;
 use App\Models\Presupuesto;
+use App\Models\User;
+use App\Services\Rbac\CompanyAdministrationService;
 use App\Services\Rbac\PresupuestoAdministrationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,71 +20,85 @@ class PresupuestoController extends Controller
 {
     public function __construct(
         private readonly PresupuestoAdministrationService $presupuestoService,
+        private readonly CompanyAdministrationService $companyAdministrationService,
     ) {}
 
     public function index(Request $request): Response
     {
-        $user = $request->user();
-        $companyId = $request->integer('idEmpresa') ?: null;
+        $actor = $this->authorizedBudgetUser($request);
+        $filters = $request->validate([
+            'idEmpresa' => ['nullable', 'integer'],
+            'search' => ['nullable', 'string', 'max:100'],
+        ]);
+        $companies = $this->companyAdministrationService->companiesForBudgetManagement($actor);
+        $companyIds = $companies->modelKeys();
+        $companyId = isset($filters['idEmpresa']) ? (int) $filters['idEmpresa'] : null;
+
+        if ($companyId !== null) {
+            $this->companyForBudgetManagement($actor, $companyId);
+        }
 
         $query = Presupuesto::query()
-            ->with(['company', 'grupos'])
+            ->whereIn('idEmpresa', $companyIds)
+            ->with('company:id,name')
             ->orderByDesc('id');
 
-        // Aplica alcance por empresa si el usuario está restringido a una empresa
-        if (! $this->hasGlobalScope($user) && ! empty($user->idEmpresa)) {
-            $query->where('idEmpresa', (int) $user->idEmpresa);
-        } elseif ($companyId) {
+        if ($companyId !== null) {
             $query->where('idEmpresa', $companyId);
         }
 
-        if ($request->filled('search')) {
-            $search = (string) $request->string('search');
-            $query->where(function ($q) use ($search) {
-                $q->where('nombre', 'like', "%{$search}%")
-                    ->orWhere('representante', 'like', "%{$search}%")
-                    ->orWhere('nombre_proyecto', 'like', "%{$search}%");
+        $search = trim($filters['search'] ?? '');
+
+        if ($search !== '') {
+            $query->where(function ($query) use ($search): void {
+                $query->where('nombre', 'like', '%'.$search.'%')
+                    ->orWhere('representante', 'like', '%'.$search.'%')
+                    ->orWhere('nombre_proyecto', 'like', '%'.$search.'%');
             });
         }
 
-        $companies = Company::query()
-            ->when(! $this->hasGlobalScope($user) && ! empty($user->idEmpresa), fn ($q) => $q->where('id', (int) $user->idEmpresa))
-            ->orderBy('name')
-            ->get(['id', 'name', 'nit', 'commercial_status']);
-
         return Inertia::render('Presupuestos/Index', [
             'presupuestos' => $query->paginate(15)->withQueryString(),
-            'companies' => $companies,
+            'companies' => $companies->map(static fn (Company $company): array => [
+                'id' => (int) $company->getKey(),
+                'name' => $company->name,
+                'nit' => $company->nit,
+                'commercial_status' => $company->commercial_status,
+                'status' => $company->status->value,
+            ])->all(),
             'filters' => [
                 'idEmpresa' => $companyId,
-                'search' => (string) $request->string('search'),
+                'search' => $search,
             ],
         ]);
     }
 
     public function create(Request $request): Response
     {
-        $user = $request->user();
-
-        $companies = Company::query()
-            ->when(! $this->hasGlobalScope($user) && ! empty($user->idEmpresa), fn ($q) => $q->where('id', (int) $user->idEmpresa))
-            ->orderBy('name')
-            ->get(['id', 'name', 'nit', 'commercial_status']);
+        $actor = $this->authorizedBudgetUser($request);
 
         return Inertia::render('Presupuestos/Create', [
-            'companies' => $companies,
-            'defaultRepresentative' => $user?->name ?? '',
+            'companies' => $this->companyAdministrationService
+                ->companiesForBudgetManagement($actor)
+                ->map(static fn (Company $company): array => [
+                    'id' => (int) $company->getKey(),
+                    'name' => $company->name,
+                    'nit' => $company->nit,
+                    'commercial_status' => $company->commercial_status,
+                    'status' => $company->status->value,
+                ])
+                ->all(),
+            'defaultRepresentative' => $actor->name,
         ]);
     }
 
     public function store(StorePresupuestoRequest $request): RedirectResponse
     {
-        $actor = $request->user();
+        $actor = $this->authorizedBudgetUser($request);
         $validated = $request->validated();
+        $company = $this->companyForBudgetManagement($actor, (int) $validated['idEmpresa']);
 
-        if (! $this->hasGlobalScope($actor) && ! empty($actor->idEmpresa) && (int) $validated['idEmpresa'] !== (int) $actor->idEmpresa) {
-            abort(403, 'No tienes permiso para crear presupuestos para otra empresa.');
-        }
+        abort_unless($company->status === RecordStatus::Active, 403);
 
         $presupuesto = $this->presupuestoService->createPresupuesto(
             actor: $actor,
@@ -92,13 +111,57 @@ class PresupuestoController extends Controller
             ->with('success', "Presupuesto #{$presupuesto->id} creado correctamente.");
     }
 
+    public function show(Request $request, Presupuesto $presupuesto): Response
+    {
+        $actor = $this->authorizedBudgetUser($request);
+        $company = $this->companyForBudgetManagement($actor, (int) $presupuesto->idEmpresa);
+        $presupuesto->load('grupos');
+
+        return Inertia::render('Presupuestos/Show', [
+            'presupuesto' => [
+                'id' => (int) $presupuesto->getKey(),
+                'nombre' => $presupuesto->nombre,
+                'nombreProyecto' => $presupuesto->nombre_proyecto,
+                'vigencia' => $presupuesto->vigencia?->toDateString(),
+                'formaPago' => $presupuesto->formaPago,
+                'cantidadCuotas' => $presupuesto->cantidadCuotas,
+                'descuento' => $presupuesto->descuento,
+                'subtotal' => $presupuesto->subtotal,
+                'valorDescuento' => $presupuesto->valorDescuento,
+                'iva' => $presupuesto->iva,
+                'total' => $presupuesto->total,
+                'representante' => $presupuesto->representante,
+                'correo' => $presupuesto->correo,
+                'observacion' => $presupuesto->observacion,
+                'estado' => (int) $presupuesto->idEstado,
+                'company' => [
+                    'id' => (int) $company->getKey(),
+                    'name' => $company->name,
+                    'nit' => $company->nit,
+                    'commercialStatus' => $company->commercial_status,
+                ],
+                'items' => $presupuesto->grupos
+                    ->map(static fn ($item): array => [
+                        'id' => (int) $item->getKey(),
+                        'groupId' => (int) $item->idGrupo,
+                        'quantity' => $item->cantidad,
+                        'unitValue' => $item->valor_unitario,
+                        'discountPercent' => $item->porcentajeDescuento,
+                        'discountValue' => $item->valor_descuento,
+                        'total' => $item->valor_total,
+                        'type' => $item->tipo_presupuesto,
+                        'months' => $item->cantidad_meses,
+                        'observation' => $item->observacion_edit,
+                    ])
+                    ->all(),
+            ],
+        ]);
+    }
+
     public function toggleActive(Request $request, Presupuesto $presupuesto): RedirectResponse
     {
-        $actor = $request->user();
-
-        if (! $this->hasGlobalScope($actor) && ! empty($actor->idEmpresa) && (int) $presupuesto->idEmpresa !== (int) $actor->idEmpresa) {
-            abort(403);
-        }
+        $actor = $this->authorizedBudgetUser($request);
+        $this->companyForBudgetManagement($actor, (int) $presupuesto->idEmpresa);
 
         $presupuesto->update([
             'idEstado' => (int) $presupuesto->idEstado === 1 ? 0 : 1,
@@ -107,33 +170,25 @@ class PresupuestoController extends Controller
         return back()->with('success', 'Estado del presupuesto actualizado.');
     }
 
-    private function hasGlobalScope($user): bool
+    private function authorizedBudgetUser(Request $request): User
     {
-        if (! $user) {
-            return false;
-        }
+        $user = $request->user();
+        abort_unless(
+            $user instanceof User
+                && $user->identity_type === IdentityType::DataellaEmployee
+                && ($user->can(SystemPermissionCode::CommercialPortfolioManage->value)
+                    || $user->can(SystemPermissionCode::ClientsManage->value)),
+            403,
+        );
 
-        $role = strtolower((string) ($user->role ?? $user->rol ?? ''));
-        if (in_array($role, ['root', 'superadmin', 'admin'], true)) {
-            return true;
-        }
+        return $user;
+    }
 
-        if (! empty($user->is_root) || ! empty($user->is_super_admin)) {
-            return true;
-        }
+    private function companyForBudgetManagement(User $actor, int $companyId): Company
+    {
+        $company = $this->companyAdministrationService->company($actor, $companyId);
+        abort_unless(in_array($company->commercial_status, ['client', 'lead'], true), 403);
 
-        if (method_exists($user, 'hasRole')) {
-            foreach (['root', 'superadmin', 'admin'] as $roleName) {
-                if ($user->hasRole($roleName)) {
-                    return true;
-                }
-            }
-        }
-
-        if (method_exists($user, 'can')) {
-            return $user->can('platform.configure') || $user->can('clients.manage');
-        }
-
-        return false;
+        return $company;
     }
 }

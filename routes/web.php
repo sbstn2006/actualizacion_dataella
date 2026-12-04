@@ -278,6 +278,9 @@ Route::middleware(['auth', 'user.active'])->group(function () {
         Route::get('/', [PresupuestoController::class, 'index'])->name('index');
         Route::get('/crear', [PresupuestoController::class, 'create'])->name('create');
         Route::post('/', [PresupuestoController::class, 'store'])->name('store');
+        Route::get('/{presupuesto}', [PresupuestoController::class, 'show'])
+            ->whereNumber('presupuesto')
+            ->name('show');
         Route::patch('/{presupuesto}/toggle-active', [PresupuestoController::class, 'toggleActive'])->name('toggle-active');
     });
 
@@ -369,6 +372,14 @@ Route::middleware(['auth', 'user.active'])->group(function () {
             && $name === 'cliente-personalizado'
             && $user->can(SystemPermissionCode::ClientsManage->value)) {
             return redirect()->route('admin.custom_products.index');
+        }
+
+        if ($user instanceof User
+            && $user->identity_type === IdentityType::DataellaEmployee
+            && $name === 'presupuesto'
+            && ($user->can(SystemPermissionCode::CommercialPortfolioManage->value)
+                || $user->can(SystemPermissionCode::ClientsManage->value))) {
+            return redirect()->route('presupuestos.index');
         }
 
         $catalogModuleRoutes = [

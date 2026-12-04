@@ -29,6 +29,7 @@ const hasGlobalModuleAccess = computed(() => authUser.value?.canConfigurePlatfor
 const hasCatalogAccess = computed(() => authUser.value?.canManageCatalog === true);
 const hasClientAccess = computed(() => authUser.value?.canViewCompanies === true);
 const hasClientProductAccess = computed(() => authUser.value?.canManageClientProducts === true);
+const hasBudgetAccess = computed(() => authUser.value?.canManageBudgets === true);
 const userName = computed(() => authUser.value?.name ?? 'Usuario');
 const userEmail = computed(() => authUser.value?.email ?? '');
 const isSupportUser = computed(() => authUser.value?.canOpenSupportSessions ?? false);
@@ -74,7 +75,8 @@ const catalogAdminModuleCodes = new Set(['acciones', 'categoria', 'catalogo']);
 function hasDirectModuleAccess(key) {
   return (hasCatalogAccess.value && catalogAdminModuleCodes.has(key))
     || (key === 'cliente' && hasClientAccess.value)
-    || (key === 'cliente-personalizado' && hasClientProductAccess.value);
+    || (key === 'cliente-personalizado' && hasClientProductAccess.value)
+    || (key === 'presupuesto' && hasBudgetAccess.value);
 }
 
 const catalogByCode = computed(() => new Map(
@@ -145,6 +147,9 @@ const moduleByPage = {
   'Admin/CompanyProducts/Directory': 'cliente-personalizado',
   'Admin/CompanyProducts/Index': 'cliente-personalizado',
   'Admin/CompanyContacts/Index': 'usuario',
+  'Presupuestos/Index': 'presupuesto',
+  'Presupuestos/Create': 'presupuesto',
+  'Presupuestos/Show': 'presupuesto',
 };
 const titleByPage = {
   'Admin/Actions/Index': 'Acciones',
@@ -164,6 +169,9 @@ const titleByPage = {
   'Admin/Users/Index': 'Usuarios DATAella',
   'Admin/Users/Show': 'Usuario DATAella',
   'Admin/Users/Access': 'Accesos de usuario',
+  'Presupuestos/Index': 'Presupuestos',
+  'Presupuestos/Create': 'Crear presupuesto',
+  'Presupuestos/Show': 'Detalle presupuesto',
 };
 const currentActiveModule = computed(() => {
   if (props.activeModule !== 'dashboard') {

@@ -62,6 +62,15 @@ class CompanyAdministrationService
         return $companies;
     }
 
+    public function companiesForBudgetManagement(User $actor): Collection
+    {
+        return $this->visibleCompaniesQuery($actor)
+            ->whereIn('commercial_status', ['client', 'lead'])
+            ->orderBy('name')
+            ->orderBy('id')
+            ->get(['id', 'name', 'nit', 'commercial_status', 'status']);
+    }
+
     public function company(User $actor, int $companyId): Company
     {
         $company = $this->visibleCompaniesQuery($actor)

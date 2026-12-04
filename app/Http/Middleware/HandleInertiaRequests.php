@@ -46,7 +46,7 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         $user = $request->user();
-        $moduleCatalog = $request->routeIs('modulo', 'admin.*')
+        $moduleCatalog = $request->routeIs('modulo', 'admin.*', 'presupuestos.*')
             ? $this->moduleCatalogFor($user)
             : [];
 
@@ -66,6 +66,9 @@ class HandleInertiaRequests extends Middleware
                     'canManageCatalog' => $user->can(SystemPermissionCode::CatalogManage->value),
                     'canManageClientProducts' => $user->identity_type === IdentityType::DataellaEmployee
                         && $user->can(SystemPermissionCode::ClientsManage->value),
+                    'canManageBudgets' => $user->identity_type === IdentityType::DataellaEmployee
+                        && ($user->can(SystemPermissionCode::CommercialPortfolioManage->value)
+                            || $user->can(SystemPermissionCode::ClientsManage->value)),
                     'canConfigurePlatform' => $user->can(SystemPermissionCode::PlatformConfigure->value),
                     'canManageDataellaUsers' => $user->can(SystemPermissionCode::DataellaUsersView->value),
                     'canViewCompanies' => $user->identity_type === IdentityType::DataellaEmployee
