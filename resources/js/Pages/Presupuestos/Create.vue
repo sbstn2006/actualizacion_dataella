@@ -153,7 +153,11 @@ function submit() {
           </label>
         </div>
 
-        <Link href="/presupuestos" class="text-sm text-gray-600 hover:underline">
+        <Link
+          href="/presupuestos"
+          class="inline-flex items-center gap-2 rounded-lg bg-[#18364b] px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#102b46] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#19b6b1] focus-visible:ring-offset-2"
+        >
+          <span aria-hidden="true">←</span>
           Volver al listado
         </Link>
       </div>
