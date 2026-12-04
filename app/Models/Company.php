@@ -45,6 +45,11 @@ class Company extends Model
         return $this->hasMany(CompanyProduct::class);
     }
 
+    public function functionalUsers(): HasMany
+    {
+        return $this->hasMany(CompanyContact::class);
+    }
+
     public function contracts(): HasMany
     {
         return $this->hasMany(Contract::class);

@@ -1,22 +1,40 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import DashboardHero from './DashboardHero.vue';
 import Icon from './Icon.vue';
+import ModalAddSolution from './ModalAddSolution.vue';
 
 const props = defineProps({
   moduleCatalog: {
     type: Array,
     default: () => [],
   },
+  activeModule: {
+    type: String,
+    default: 'dashboard',
+  },
+  moduleName: {
+    type: String,
+    default: '',
+  },
 });
 
 const page = usePage();
 const authUser = computed(() => page.props.auth?.user ?? null);
+const moduleCatalog = computed(() => props.moduleCatalog.length
+  ? props.moduleCatalog
+  : page.props.moduleCatalog ?? []);
 const hasGlobalModuleAccess = computed(() => authUser.value?.canConfigurePlatform === true);
+const hasCatalogAccess = computed(() => authUser.value?.canManageCatalog === true);
+const hasClientAccess = computed(() => authUser.value?.canViewCompanies === true);
+const hasClientProductAccess = computed(() => authUser.value?.canManageClientProducts === true);
 const userName = computed(() => authUser.value?.name ?? 'Usuario');
 const userEmail = computed(() => authUser.value?.email ?? '');
 const isSupportUser = computed(() => authUser.value?.canOpenSupportSessions ?? false);
+const addSolutionOpen = ref(false);
+const pinnedModuleCodes = ref([]);
+const pinnedPreferenceError = ref('');
 const hasAdminAccess = computed(() => Boolean(
   authUser.value?.canConfigurePlatform
     || authUser.value?.canManageDataellaUsers
@@ -51,15 +69,23 @@ const legacySections = [
 
 const legacyModules = legacySections.flatMap((section) => section.items);
 const legacyModuleCodes = new Set(legacyModules.map((module) => module.key));
+const catalogAdminModuleCodes = new Set(['acciones', 'categoria', 'catalogo']);
+
+function hasDirectModuleAccess(key) {
+  return (hasCatalogAccess.value && catalogAdminModuleCodes.has(key))
+    || (key === 'cliente' && hasClientAccess.value)
+    || (key === 'cliente-personalizado' && hasClientProductAccess.value);
+}
+
 const catalogByCode = computed(() => new Map(
-  props.moduleCatalog.map((module) => [module.code, module]),
+  moduleCatalog.value.map((module) => [module.code, module]),
 ));
 const availableModuleCodes = computed(() => new Set(
-  props.moduleCatalog
+  moduleCatalog.value
     .filter((module) => module.isAvailable)
     .map((module) => module.code),
 ));
-const additionalModules = computed(() => props.moduleCatalog
+const additionalModules = computed(() => moduleCatalog.value
   .filter((module) => !legacyModuleCodes.has(module.code) && module.code !== 'dashboard')
   .map((module) => ({
     label: module.name,
@@ -74,14 +100,18 @@ const moduleCards = computed(() => [
       code: legacyModule.key,
       label: catalogModule?.name ?? legacyModule.label,
       icon: legacyModule.icon,
-      isConfigured: catalogModule !== undefined || hasGlobalModuleAccess.value,
-      isActive: catalogModule?.isActive ?? hasGlobalModuleAccess.value,
-      isAvailable: hasGlobalModuleAccess.value
+      isConfigured: hasDirectModuleAccess(legacyModule.key)
+        || catalogModule !== undefined
+        || hasGlobalModuleAccess.value,
+      isActive: hasDirectModuleAccess(legacyModule.key)
+        || (catalogModule?.isActive ?? hasGlobalModuleAccess.value),
+      isAvailable: hasDirectModuleAccess(legacyModule.key)
+        || (hasGlobalModuleAccess.value
         ? catalogModule?.isActive ?? true
-        : catalogModule?.isAvailable === true,
+        : catalogModule?.isAvailable === true),
     };
   }),
-  ...props.moduleCatalog
+  ...moduleCatalog.value
     .filter((module) => !legacyModuleCodes.has(module.code) && module.code !== 'dashboard')
     .map((module) => ({
       code: module.code,
@@ -94,15 +124,76 @@ const moduleCards = computed(() => [
         : module.isAvailable === true,
     })),
 ]);
+const availableSolutions = computed(() => moduleCards.value
+  .filter((module) => module.isAvailable)
+  .map((module) => ({
+    key: module.code,
+    label: module.label,
+    icon: module.icon,
+    badge: 'Disponible',
+  })));
+const pinnedSolutions = computed(() => availableSolutions.value
+  .filter((module) => pinnedModuleCodes.value.includes(module.key)));
+const moduleByPage = {
+  'Admin/Actions/Index': 'acciones',
+  'Admin/Categories/Index': 'categoria',
+  'Admin/Products/Index': 'catalogo',
+  'Admin/Companies/Index': 'cliente',
+  'Admin/Companies/Create': 'cliente',
+  'Admin/Companies/Show': 'cliente',
+  'Admin/Companies/SupportSessions': 'support-sessions',
+  'Admin/CompanyProducts/Directory': 'cliente-personalizado',
+  'Admin/CompanyProducts/Index': 'cliente-personalizado',
+  'Admin/CompanyContacts/Index': 'usuario',
+};
+const titleByPage = {
+  'Admin/Actions/Index': 'Acciones',
+  'Admin/Categories/Index': 'Categoría',
+  'Admin/Products/Index': 'Catálogo',
+  'Admin/Companies/Index': 'Clientes y empresas',
+  'Admin/Companies/Create': 'Crear empresa',
+  'Admin/Companies/Show': 'Empresa',
+  'Admin/CompanyProducts/Directory': 'Cliente personalizado',
+  'Admin/CompanyProducts/Index': 'Cliente personalizado',
+  'Admin/CompanyContacts/Index': 'Usuarios del cliente',
+  'Admin/Companies/UserAccess': 'Usuarios y asignaciones',
+  'Admin/Companies/SupportSessions': 'Accesos temporales de soporte',
+  'Admin/Contracts/Index': 'Contratos',
+  'Admin/Contracts/Show': 'Contrato',
+  'Admin/Rbac/Catalog': 'Configuración RBAC',
+  'Admin/Users/Index': 'Usuarios DATAella',
+  'Admin/Users/Show': 'Usuario DATAella',
+  'Admin/Users/Access': 'Accesos de usuario',
+};
+const currentActiveModule = computed(() => {
+  if (props.activeModule !== 'dashboard') {
+    return props.activeModule;
+  }
+
+  return page.component === 'Inicio'
+    ? 'dashboard'
+    : moduleByPage[page.component] ?? '';
+});
+const shellTitle = computed(() => props.moduleName
+  || titleByPage[page.component]
+  || (currentActiveModule.value === 'dashboard' ? 'Dashboard' : 'DATAella'));
 
 const navigationSections = computed(() => [
   {
     label: 'INICIO',
     items: [{ label: 'Dashboard', icon: 'LayoutDashboard', key: 'dashboard' }],
   },
-  ...legacySections,
-  ...(additionalModules.value.length
-    ? [{ label: 'OTROS MÓDULOS', items: additionalModules.value }]
+  ...legacySections
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => canOpenNavigationItem(item.key)),
+    }))
+    .filter((section) => section.items.length > 0),
+  ...(additionalModules.value.filter((module) => canOpenNavigationItem(module.key)).length
+    ? [{
+        label: 'OTROS MÓDULOS',
+        items: additionalModules.value.filter((module) => canOpenNavigationItem(module.key)),
+      }]
     : []),
   ...(isSupportUser.value
     ? [{
@@ -127,6 +218,10 @@ function canOpenNavigationItem(key) {
     return true;
   }
 
+  if (hasDirectModuleAccess(key)) {
+    return true;
+  }
+
   if (key === 'support-sessions') {
     return isSupportUser.value;
   }
@@ -141,11 +236,19 @@ function canOpenNavigationItem(key) {
 }
 
 function isModuleConfigured(key) {
+  if (hasDirectModuleAccess(key)) {
+    return true;
+  }
+
   return catalogByCode.value.has(key)
     || (hasGlobalModuleAccess.value && legacyModuleCodes.has(key));
 }
 
 function isModuleActive(key) {
+  if (hasDirectModuleAccess(key)) {
+    return true;
+  }
+
   const module = catalogByCode.value.get(key);
 
   return module ? module.isActive : hasGlobalModuleAccess.value && legacyModuleCodes.has(key);
@@ -173,6 +276,58 @@ function navigate(key) {
 function handleLogout() {
   router.post('/logout');
 }
+
+function loadPinnedSolutions() {
+  const storageKey = `dataella:pinned-modules:${authUser.value?.id ?? 'guest'}`;
+  let stored;
+
+  try {
+    stored = window.localStorage.getItem(storageKey);
+  } catch (error) {
+    pinnedPreferenceError.value = 'No se pudieron leer tus soluciones favoritas en este navegador.';
+    console.error('No fue posible leer las soluciones favoritas.', error);
+    return;
+  }
+
+  if (!stored) {
+    return;
+  }
+
+  try {
+    const savedCodes = JSON.parse(stored);
+
+    if (!Array.isArray(savedCodes)) {
+      pinnedPreferenceError.value = 'La lista local de soluciones favoritas no tiene un formato válido.';
+      return;
+    }
+
+    const availableCodes = new Set(availableSolutions.value.map((module) => module.key));
+    pinnedModuleCodes.value = savedCodes.filter((code) => typeof code === 'string' && availableCodes.has(code));
+  } catch (error) {
+    pinnedPreferenceError.value = 'No se pudieron cargar tus soluciones favoritas guardadas.';
+    console.error('No fue posible interpretar las soluciones favoritas guardadas.', error);
+  }
+}
+
+function updatePinnedSolutions(modules) {
+  const availableCodes = new Set(availableSolutions.value.map((module) => module.key));
+  const codes = modules
+    .map((module) => module.key)
+    .filter((code) => availableCodes.has(code));
+  const storageKey = `dataella:pinned-modules:${authUser.value?.id ?? 'guest'}`;
+
+  pinnedModuleCodes.value = codes;
+  pinnedPreferenceError.value = '';
+
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify(codes));
+  } catch (error) {
+    pinnedPreferenceError.value = 'No se pudieron guardar tus soluciones favoritas en este navegador.';
+    console.error('No fue posible guardar las soluciones favoritas.', error);
+  }
+}
+
+onMounted(loadPinnedSolutions);
 </script>
 
 <template>
@@ -229,7 +384,7 @@ function handleLogout() {
               @click="navigate(item.key)"
               :class="[
                 'group flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-[13px] font-medium transition-colors',
-                item.key === 'dashboard'
+                item.key === currentActiveModule
                   ? 'bg-[#1c4d6f] text-white shadow-sm'
                   : 'text-[#b6c8d7] hover:bg-white/10 hover:text-white',
                 !canOpenNavigationItem(item.key) && 'cursor-not-allowed opacity-60 hover:bg-transparent hover:text-[#b6c8d7]',
@@ -299,6 +454,16 @@ function handleLogout() {
           <span v-if="!collapsed" class="min-w-0 flex-1 truncate">Usuarios y asignaciones</span>
         </Link>
         <Link
+          v-if="authUser?.canManageFunctionalUsers && authUser?.companyId"
+          :href="`/admin/companies/${authUser.companyId}/functional-users`"
+          class="mt-1 flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-[13px] font-medium text-[#b6c8d7] transition-colors hover:bg-white/10 hover:text-white"
+          :class="collapsed && 'justify-center px-0'"
+          @click="mobileOpen = false"
+        >
+          <Icon name="UsersRound" class="size-[17px] shrink-0 text-[#83a2b9]" />
+          <span v-if="!collapsed" class="min-w-0 flex-1 truncate">Usuarios funcionales</span>
+        </Link>
+        <Link
           v-if="authUser?.canOpenSupportSessions"
           href="/support/sessions"
           class="mt-1 flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-[13px] font-medium text-[#b6c8d7] transition-colors hover:bg-white/10 hover:text-white"
@@ -352,13 +517,22 @@ function handleLogout() {
           </button>
           <div>
             <p class="mb-1 hidden items-center gap-2 text-[11px] font-medium text-[#7790a5] sm:flex">
-              DATAella <Icon name="ChevronRight" class="size-3 text-[#94a3b8]" /> Inicio
+              DATAella <Icon name="ChevronRight" class="size-3 text-[#94a3b8]" /> {{ shellTitle }}
             </p>
-            <h1 class="truncate text-xl font-bold tracking-tight text-[#17314d] sm:text-2xl">Dashboard</h1>
+            <h1 class="truncate text-xl font-bold tracking-tight text-[#17314d] sm:text-2xl">{{ shellTitle }}</h1>
           </div>
         </div>
 
         <div class="relative flex items-center gap-2 border-l border-[#dce6ef] pl-2 sm:gap-4 sm:pl-4">
+          <button
+            type="button"
+            aria-label="Anclar soluciones favoritas"
+            class="inline-flex items-center gap-2 rounded border border-[#dbe4ea] px-3 py-2 text-xs font-semibold text-[#790000] transition hover:bg-[#790000]/5"
+            @click="addSolutionOpen = true"
+          >
+            <Icon name="Pin" class="size-4" />
+            <span class="hidden sm:inline">Anclar soluciones</span>
+          </button>
           <div class="flex size-9 items-center justify-center rounded-full bg-[#d9f4f1] text-xs font-bold text-[#147f7b] shadow-xs">
             {{ userInitials || 'U' }}
           </div>
@@ -402,9 +576,42 @@ function handleLogout() {
         </div>
       </header>
 
-      <main class="mx-auto max-w-[1500px] p-4 sm:p-7">
-        <DashboardHero :modules="moduleCards" @navigate="navigate" />
+      <p
+        v-if="pinnedPreferenceError"
+        role="alert"
+        class="mx-4 mt-4 rounded border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 sm:mx-7"
+      >
+        {{ pinnedPreferenceError }}
+      </p>
+      <slot v-if="$slots.default" />
+      <main v-else class="mx-auto max-w-[1500px] p-4 sm:p-7">
+        <DashboardHero
+          v-if="activeModule === 'dashboard'"
+          :modules="moduleCards"
+          :pinned-modules="pinnedSolutions"
+          @navigate="navigate"
+        />
+        <section v-else class="mx-auto flex max-w-5xl flex-col gap-6 rounded-lg border border-amber-200 bg-amber-50 p-5 text-amber-950">
+          <div>
+            <h2 class="font-bold">Módulo autorizado, pero aún no integrado</h2>
+            <p class="mt-2 text-sm">
+              La autorización y cobertura están vigentes, pero este módulo todavía no está conectado a servicios de datos reales.
+              No se muestran registros de demostración ni se habilitan operaciones.
+            </p>
+          </div>
+          <Link href="/" class="w-fit text-sm font-semibold text-[#790000] hover:underline">
+            Volver al dashboard
+          </Link>
+        </section>
       </main>
     </div>
+
+    <ModalAddSolution
+      :is-open="addSolutionOpen"
+      :available-modules="availableSolutions"
+      :currently-pinned="pinnedSolutions"
+      @update-pinned="updatePinnedSolutions"
+      @close="addSolutionOpen = false"
+    />
   </div>
 </template>

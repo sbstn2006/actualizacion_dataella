@@ -36,7 +36,11 @@ class CompanyAdministrationService
             ->orderBy('id');
 
         if ($search !== null && trim($search) !== '') {
-            $query->where('name', 'like', '%'.trim($search).'%');
+            $query->where(function (Builder $query) use ($search): void {
+                $searchTerm = '%'.trim($search).'%';
+                $query->where('name', 'like', $searchTerm)
+                    ->orWhere('nit', 'like', $searchTerm);
+            });
         }
 
         $companies = $query->paginate(self::PAGE_SIZE)->withQueryString();

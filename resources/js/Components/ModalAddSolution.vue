@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import Icon from './Icon.vue';
 
 const props = defineProps({
@@ -9,16 +9,7 @@ const props = defineProps({
   },
   availableModules: {
     type: Array,
-    default: () => [
-      { key: 'proyectos-dataella', label: 'Proyectos Dataella', icon: 'BriefcaseBusiness', badge: 'Activo' },
-      { key: 'orden-de-compra', label: 'Orden De Compra', icon: 'ShoppingCart', badge: '3 vigentes' },
-      { key: 'presupuesto', label: 'Presupuesto', icon: 'FileText', badge: 'Nuevo' },
-      { key: 'kanban', label: 'Kanban Proyectos', icon: 'BriefcaseBusiness', badge: 'En curso' },
-      { key: 'cliente', label: 'Clientes y Empresas', icon: 'Building2', badge: '4 clientes' },
-      { key: 'usuario', label: 'Usuarios y Permisos', icon: 'UsersRound', badge: 'Admin' },
-      { key: 'reportes', label: 'Reportes y Métricas', icon: 'FileBarChart', badge: 'BI' },
-      { key: 'acciones', label: 'Acciones de Sistema', icon: 'ClipboardCheck', badge: 'Core' },
-    ],
+    default: () => [],
   },
   currentlyPinned: {
     type: Array,
@@ -29,6 +20,12 @@ const props = defineProps({
 const emit = defineEmits(['close', 'update-pinned']);
 
 const selectedKeys = ref([...props.currentlyPinned.map((p) => p.key)]);
+
+watch(() => props.isOpen, (isOpen) => {
+  if (isOpen) {
+    selectedKeys.value = props.currentlyPinned.map((module) => module.key);
+  }
+});
 
 function toggle(key) {
   if (selectedKeys.value.includes(key)) {

@@ -3,12 +3,19 @@
 namespace App\Http\Middleware;
 
 use App\Enums\IdentityType;
+use App\Enums\RecordStatus;
 use App\Enums\SystemPermissionCode;
+use App\Models\Company;
+use App\Models\Module;
+use App\Models\User;
+use App\Services\Rbac\UserAccessAssignmentService;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
 {
+    public function __construct(private UserAccessAssignmentService $assignmentService) {}
+
     /**
      * The root template that's loaded on the first page visit.
      *
@@ -39,9 +46,13 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         $user = $request->user();
+        $moduleCatalog = $request->routeIs('modulo', 'admin.*')
+            ? $this->moduleCatalogFor($user)
+            : [];
 
         return [
             ...parent::share($request),
+            'moduleCatalog' => $moduleCatalog,
             'auth' => [
                 'user' => $user ? [
                     'id' => $user->id,
@@ -50,6 +61,11 @@ class HandleInertiaRequests extends Middleware
                     'companyId' => $user->company_id,
                     'canManageUserAssignments' => $user->identity_type === IdentityType::CompanyEmployee
                         && $user->can(SystemPermissionCode::UserModuleAssignmentsManage->value),
+                    'canManageFunctionalUsers' => $user->can(SystemPermissionCode::CompanyUsersManage->value)
+                        && $user->can(SystemPermissionCode::UserModuleAssignmentsManage->value),
+                    'canManageCatalog' => $user->can(SystemPermissionCode::CatalogManage->value),
+                    'canManageClientProducts' => $user->identity_type === IdentityType::DataellaEmployee
+                        && $user->can(SystemPermissionCode::ClientsManage->value),
                     'canConfigurePlatform' => $user->can(SystemPermissionCode::PlatformConfigure->value),
                     'canManageDataellaUsers' => $user->can(SystemPermissionCode::DataellaUsersView->value),
                     'canViewCompanies' => $user->identity_type === IdentityType::DataellaEmployee
@@ -64,5 +80,45 @@ class HandleInertiaRequests extends Middleware
                 'error' => $request->session()->get('error'),
             ],
         ];
+    }
+
+    /**
+     * @return list<array{id: int, name: string, code: string, isActive: bool, isAvailable: bool}>
+     */
+    private function moduleCatalogFor(mixed $user): array
+    {
+        if (! $user instanceof User) {
+            return [];
+        }
+
+        $hasGlobalModuleAccess = $user->can(SystemPermissionCode::PlatformConfigure->value);
+        $availableModules = [];
+
+        if ($user->identity_type === IdentityType::CompanyEmployee) {
+            $company = $user->company;
+
+            if ($company instanceof Company) {
+                $availableModules = $this->assignmentService->effectiveAssignmentsFor($user, $company);
+            }
+        }
+
+        $availableModuleIds = array_map(
+            static fn (array $module): int => (int) $module['id'],
+            $availableModules,
+        );
+
+        return Module::query()
+            ->orderBy('name')
+            ->get(['id', 'name', 'code', 'status'])
+            ->map(static fn (Module $module): array => [
+                'id' => (int) $module->getKey(),
+                'name' => $module->name,
+                'code' => $module->code,
+                'isActive' => $module->status === RecordStatus::Active,
+                'isAvailable' => $hasGlobalModuleAccess
+                    ? $module->status === RecordStatus::Active
+                    : in_array((int) $module->getKey(), $availableModuleIds, true),
+            ])
+            ->all();
     }
 }

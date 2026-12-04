@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 /**
  * A company-specific product instance, not a commercial entitlement.
@@ -26,6 +27,19 @@ class CompanyProduct extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    public function catalogActions(): BelongsToMany
+    {
+        return $this->belongsToMany(CatalogAction::class, 'company_product_catalog_actions')
+            ->withTimestamps();
+    }
+
+    public function functionalUsers(): BelongsToMany
+    {
+        return $this->belongsToMany(CompanyContact::class, 'company_contact_products')
+            ->withPivot('company_id')
+            ->withTimestamps();
     }
 
     /**

@@ -220,6 +220,22 @@ function formatDate(value) {
                     </Link>
 
                     <Link
+                        v-if="canManageCompany"
+                        :href="`/admin/companies/${company.id}/custom-products`"
+                        class="mt-2 w-fit rounded border border-[#790000] px-4 py-2 text-sm font-semibold text-[#790000] hover:bg-[#790000]/5"
+                    >
+                        Productos personalizados
+                    </Link>
+
+                    <Link
+                        v-if="canManageUserAssignments"
+                        :href="`/admin/companies/${company.id}/functional-users`"
+                        class="mt-2 w-fit rounded border border-[#790000] px-4 py-2 text-sm font-semibold text-[#790000] hover:bg-[#790000]/5"
+                    >
+                        Usuarios funcionales del cliente
+                    </Link>
+
+                    <Link
                         v-if="canViewUserAssignments"
                         :href="`/admin/companies/${company.id}/user-access`"
                         class="mt-2 w-fit rounded border border-[#790000] px-4 py-2 text-sm font-semibold text-[#790000] hover:bg-[#790000]/5"

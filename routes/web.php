@@ -3,8 +3,13 @@
 use App\Enums\IdentityType;
 use App\Enums\RecordStatus;
 use App\Enums\SystemPermissionCode;
+use App\Http\Controllers\Admin\CatalogActionController;
+use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\CompanyAdministrationController;
+use App\Http\Controllers\Admin\CompanyContactController;
+use App\Http\Controllers\Admin\CompanyProductController;
 use App\Http\Controllers\Admin\ContractAdministrationController;
+use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Admin\RbacCatalogController;
 use App\Http\Controllers\Admin\SupportAccessSessionController;
 use App\Http\Controllers\Admin\UserAdministrationController;
@@ -59,6 +64,50 @@ Route::middleware(['auth', 'user.active'])->group(function () {
         ->middleware('can:platform.configure')
         ->name('admin.rbac.catalog');
 
+    Route::prefix('admin/actions')->name('admin.actions.')
+        ->middleware('can:catalog.manage')
+        ->group(function (): void {
+            Route::get('/', [CatalogActionController::class, 'index'])->name('index');
+            Route::post('/', [CatalogActionController::class, 'store'])->name('store');
+            Route::put('/{catalogAction}', [CatalogActionController::class, 'update'])
+                ->whereNumber('catalogAction')
+                ->name('update');
+            Route::delete('/{catalogAction}', [CatalogActionController::class, 'destroy'])
+                ->whereNumber('catalogAction')
+                ->name('destroy');
+        });
+
+    Route::prefix('admin/categories')->name('admin.categories.')
+        ->middleware('can:catalog.manage')
+        ->group(function (): void {
+            Route::get('/', [CategoryController::class, 'index'])->name('index');
+            Route::get('/export', [CategoryController::class, 'export'])->name('export');
+            Route::post('/', [CategoryController::class, 'store'])->name('store');
+            Route::put('/{category}', [CategoryController::class, 'update'])
+                ->whereNumber('category')
+                ->name('update');
+            Route::delete('/{category}', [CategoryController::class, 'destroy'])
+                ->whereNumber('category')
+                ->name('destroy');
+        });
+
+    Route::prefix('admin/products')->name('admin.products.')
+        ->middleware('can:catalog.manage')
+        ->group(function (): void {
+            Route::get('/', [ProductController::class, 'index'])->name('index');
+            Route::post('/', [ProductController::class, 'store'])->name('store');
+            Route::put('/{product}', [ProductController::class, 'update'])
+                ->whereNumber('product')
+                ->name('update');
+            Route::delete('/{product}', [ProductController::class, 'destroy'])
+                ->whereNumber('product')
+                ->name('destroy');
+        });
+
+    Route::get('/admin/custom-products', [CompanyProductController::class, 'directory'])
+        ->middleware('can:clients.manage')
+        ->name('admin.custom_products.index');
+
     Route::prefix('admin/users')->name('admin.users.')->group(function (): void {
         Route::get('/', [UserAdministrationController::class, 'index'])
             ->middleware('can:dataella_users.view')
@@ -85,6 +134,38 @@ Route::middleware(['auth', 'user.active'])->group(function () {
         Route::get('/', [CompanyAdministrationController::class, 'index'])->name('index');
         Route::get('/create', [CompanyAdministrationController::class, 'create'])->name('create');
         Route::post('/', [CompanyAdministrationController::class, 'store'])->name('store');
+        Route::get('/{companyId}/custom-products', [CompanyProductController::class, 'index'])
+            ->whereNumber('companyId')
+            ->middleware('can:clients.manage')
+            ->name('custom-products.index');
+        Route::post('/{companyId}/custom-products', [CompanyProductController::class, 'store'])
+            ->whereNumber('companyId')
+            ->middleware('can:clients.manage')
+            ->name('custom-products.store');
+        Route::put('/{companyId}/custom-products/{companyProductId}', [CompanyProductController::class, 'update'])
+            ->whereNumber(['companyId', 'companyProductId'])
+            ->middleware('can:clients.manage')
+            ->name('custom-products.update');
+        Route::delete('/{companyId}/custom-products/{companyProductId}', [CompanyProductController::class, 'destroy'])
+            ->whereNumber(['companyId', 'companyProductId'])
+            ->middleware('can:clients.manage')
+            ->name('custom-products.destroy');
+        Route::get('/{companyId}/functional-users', [CompanyContactController::class, 'index'])
+            ->whereNumber('companyId')
+            ->middleware(['can:company_users.manage', 'can:user_module_assignments.manage'])
+            ->name('functional-users.index');
+        Route::post('/{companyId}/functional-users', [CompanyContactController::class, 'store'])
+            ->whereNumber('companyId')
+            ->middleware(['can:company_users.manage', 'can:user_module_assignments.manage'])
+            ->name('functional-users.store');
+        Route::put('/{companyId}/functional-users/{contactId}', [CompanyContactController::class, 'update'])
+            ->whereNumber(['companyId', 'contactId'])
+            ->middleware(['can:company_users.manage', 'can:user_module_assignments.manage'])
+            ->name('functional-users.update');
+        Route::delete('/{companyId}/functional-users/{contactId}', [CompanyContactController::class, 'destroy'])
+            ->whereNumber(['companyId', 'contactId'])
+            ->middleware(['can:company_users.manage', 'can:user_module_assignments.manage'])
+            ->name('functional-users.destroy');
         Route::get('/{companyId}', [CompanyAdministrationController::class, 'show'])
             ->whereNumber('companyId')
             ->name('show');
@@ -267,6 +348,32 @@ Route::middleware(['auth', 'user.active'])->group(function () {
         $user = request()->user();
         $hasGlobalModuleAccess = $user instanceof User
             && $user->can(SystemPermissionCode::PlatformConfigure->value);
+        if ($user instanceof User
+            && $user->identity_type === IdentityType::DataellaEmployee
+            && $name === 'cliente'
+            && ($user->can(SystemPermissionCode::ClientsManage->value)
+                || $user->can(SystemPermissionCode::CommercialPortfolioManage->value))) {
+            return redirect()->route('admin.companies.index');
+        }
+
+        if ($user instanceof User
+            && $user->identity_type === IdentityType::DataellaEmployee
+            && $name === 'cliente-personalizado'
+            && $user->can(SystemPermissionCode::ClientsManage->value)) {
+            return redirect()->route('admin.custom_products.index');
+        }
+
+        $catalogModuleRoutes = [
+            'acciones' => 'admin.actions.index',
+            'categoria' => 'admin.categories.index',
+            'catalogo' => 'admin.products.index',
+        ];
+
+        if ($user instanceof User
+            && isset($catalogModuleRoutes[$name])
+            && $user->can(SystemPermissionCode::CatalogManage->value)) {
+            return redirect()->route($catalogModuleRoutes[$name]);
+        }
 
         abort_unless(
             $user instanceof User
