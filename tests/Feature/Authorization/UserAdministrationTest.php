@@ -400,6 +400,47 @@ class UserAdministrationTest extends TestCase
         $this->assertNotNull($audit->created_at);
     }
 
+    public function test_root_can_search_unclassified_identities_by_name_and_email(): void
+    {
+        $this->seed(RbacSeeder::class);
+        $root = $this->userWithRole(RoleCode::Root);
+        $matchingUser = User::factory()->active()->create([
+            'name' => 'Maria Gomez',
+            'email' => 'maria.gomez@example.com',
+        ]);
+        User::factory()->active()->create([
+            'name' => 'Other User',
+            'email' => 'other@example.com',
+        ]);
+
+        $this->actingAs($root)
+            ->get(route('admin.users.index', ['unclassified_search' => 'Gomez']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Admin/Users/Index')
+                ->where('unclassifiedSearch', 'Gomez')
+                ->where('unclassifiedUsers.total', 1)
+                ->where('unclassifiedUsers.data.0.id', $matchingUser->getKey()));
+
+        $this->actingAs($root)
+            ->get(route('admin.users.index', ['unclassified_search' => 'maria.gomez@example.com']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Admin/Users/Index')
+                ->where('unclassifiedUsers.total', 1)
+                ->where('unclassifiedUsers.data.0.id', $matchingUser->getKey()));
+    }
+
+    public function test_root_search_rejects_unclassified_search_longer_than_100_characters(): void
+    {
+        $this->seed(RbacSeeder::class);
+        $root = $this->userWithRole(RoleCode::Root);
+
+        $this->actingAs($root)
+            ->get(route('admin.users.index', ['unclassified_search' => str_repeat('a', 101)]))
+            ->assertSessionHasErrors('unclassified_search');
+    }
+
     public function test_role_assignment_and_scope_revocation_roll_back_if_audit_recording_fails(): void
     {
         $this->seed(RbacSeeder::class);

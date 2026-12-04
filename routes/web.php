@@ -2,6 +2,7 @@
 
 use App\Enums\IdentityType;
 use App\Enums\RecordStatus;
+use App\Enums\SystemPermissionCode;
 use App\Http\Controllers\Admin\CompanyAdministrationController;
 use App\Http\Controllers\Admin\ContractAdministrationController;
 use App\Http\Controllers\Admin\RbacCatalogController;
@@ -212,6 +213,8 @@ Route::middleware(['auth', 'user.active'])->group(function () {
         }
 
         $user = $request->user();
+        $hasGlobalModuleAccess = $user instanceof User
+            && $user->can(SystemPermissionCode::PlatformConfigure->value);
         $availableModules = [];
 
         if ($user instanceof User && $user->identity_type === IdentityType::CompanyEmployee) {
@@ -234,7 +237,9 @@ Route::middleware(['auth', 'user.active'])->group(function () {
                 'name' => $module->name,
                 'code' => $module->code,
                 'isActive' => $module->status === RecordStatus::Active,
-                'isAvailable' => in_array((int) $module->getKey(), $availableModuleIds, true),
+                'isAvailable' => $hasGlobalModuleAccess
+                    ? $module->status === RecordStatus::Active
+                    : in_array((int) $module->getKey(), $availableModuleIds, true),
             ])
             ->all();
 
@@ -246,22 +251,53 @@ Route::middleware(['auth', 'user.active'])->group(function () {
     })->name('home');
 
     Route::get('/modulo/{name}', function (string $name, UserAccessAssignmentService $assignmentService) {
+        $legacyModuleNames = [
+            'kanban' => 'Kanban Proyectos',
+            'acciones' => 'Acciones',
+            'categoria' => 'Categoría',
+            'cliente' => 'Cliente',
+            'catalogo' => 'Catálogo',
+            'cliente-personalizado' => 'Cliente personalizado',
+            'orden-de-compra' => 'Orden de compra',
+            'presupuesto' => 'Presupuesto',
+            'proyectos-dataella' => 'Proyectos Dataella',
+            'reportes' => 'Reportes',
+            'proyectos-configuracion' => 'Proyectos Configuración',
+        ];
         $user = request()->user();
-        abort_unless($user instanceof User && $user->identity_type === IdentityType::CompanyEmployee, 403);
+        $hasGlobalModuleAccess = $user instanceof User
+            && $user->can(SystemPermissionCode::PlatformConfigure->value);
 
-        $module = Module::query()
-            ->where('code', $name)
-            ->where('status', RecordStatus::Active->value)
-            ->firstOrFail();
-        abort_unless($assignmentService->canUseModule($user, (int) $module->getKey()), 403);
+        abort_unless(
+            $user instanceof User
+                && ($hasGlobalModuleAccess || $user->identity_type === IdentityType::CompanyEmployee),
+            403,
+        );
 
-        $company = $user->company;
-        abort_unless($company instanceof Company, 403);
+        $module = Module::query()->where('code', $name)->first();
+
+        $availableModules = [];
+        if ($module instanceof Module) {
+            abort_unless($module->status === RecordStatus::Active, 404);
+            $moduleName = $module->name;
+        } else {
+            abort_unless($hasGlobalModuleAccess && isset($legacyModuleNames[$name]), 404);
+            $moduleName = $legacyModuleNames[$name];
+        }
+
+        if (! $hasGlobalModuleAccess) {
+            abort_unless($assignmentService->canUseModule($user, (int) $module->getKey()), 403);
+
+            $company = $user->company;
+            abort_unless($company instanceof Company, 403);
+
+            $availableModules = $assignmentService->effectiveAssignmentsFor($user, $company);
+        }
 
         return Inertia::render('Inicio', [
-            'activeModule' => $module->code,
-            'moduleName' => $module->name,
-            'availableModules' => $assignmentService->effectiveAssignmentsFor($user, $company),
+            'activeModule' => $name,
+            'moduleName' => $moduleName,
+            'availableModules' => $availableModules,
         ]);
     })->name('modulo');
 });

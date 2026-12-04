@@ -11,6 +11,7 @@ use App\Http\Requests\UpdateInternalUserRoleRequest;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Rbac\RoleAssignmentService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -24,6 +25,14 @@ class UserAdministrationController extends Controller
     {
         $actor = $this->authenticatedUser($request);
         $canClassifyUsers = $actor->can(SystemPermissionCode::PlatformConfigure->value);
+        $unclassifiedSearch = '';
+
+        if ($canClassifyUsers) {
+            $validated = $request->validate([
+                'unclassified_search' => ['nullable', 'string', 'max:100'],
+            ]);
+            $unclassifiedSearch = trim($validated['unclassified_search'] ?? '');
+        }
 
         return Inertia::render('Admin/Users/Index', [
             'users' => User::query()
@@ -36,11 +45,20 @@ class UserAdministrationController extends Controller
             'unclassifiedUsers' => $canClassifyUsers
                 ? User::query()
                     ->whereNull('identity_type')
+                    ->when($unclassifiedSearch !== '', static function (Builder $query) use ($unclassifiedSearch): void {
+                        $search = "%{$unclassifiedSearch}%";
+
+                        $query->where(static function (Builder $query) use ($search): void {
+                            $query->where('name', 'like', $search)
+                                ->orWhere('email', 'like', $search);
+                        });
+                    })
                     ->orderBy('name')
                     ->orderBy('id')
                     ->paginate(self::PAGE_SIZE, ['id', 'name', 'email', 'idEstado'], 'unclassified_page')
                     ->withQueryString()
                 : null,
+            'unclassifiedSearch' => $unclassifiedSearch,
             'canClassifyUsers' => $canClassifyUsers,
         ]);
     }

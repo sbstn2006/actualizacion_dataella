@@ -4,8 +4,11 @@ namespace Tests\Feature;
 
 use App\Enums\IdentityType;
 use App\Enums\RecordStatus;
+use App\Enums\RoleCode;
 use App\Models\Module;
+use App\Models\Role;
 use App\Models\User;
+use Database\Seeders\RbacSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -87,9 +90,20 @@ class PortalViewTest extends TestCase
         $companyUser = User::factory()->active()->create([
             'identity_type' => IdentityType::CompanyEmployee->value,
         ]);
+        $dataellaEmployee = User::factory()->active()->create([
+            'identity_type' => IdentityType::DataellaEmployee->value,
+        ]);
 
         $this->actingAs($companyUser)
             ->get(route('modulo', $module->code))
+            ->assertForbidden();
+
+        $this->actingAs($dataellaEmployee)
+            ->get(route('modulo', $module->code))
+            ->assertForbidden();
+
+        $this->actingAs($dataellaEmployee)
+            ->get(route('modulo', 'proyectos-configuracion'))
             ->assertForbidden();
 
         $this->actingAs($companyUser)
@@ -114,5 +128,55 @@ class PortalViewTest extends TestCase
         $this->actingAs($whiteLabelUser)
             ->get(route('modulo', $module->code))
             ->assertForbidden();
+    }
+
+    public function test_root_can_access_active_modules_without_company_assignments(): void
+    {
+        $this->seed(RbacSeeder::class);
+        $rootRole = Role::query()->where('code', RoleCode::Root->value)->firstOrFail();
+        $root = User::factory()->active()->create([
+            'identity_type' => IdentityType::DataellaEmployee->value,
+        ]);
+        $root->role()->associate($rootRole);
+        $root->save();
+
+        $activeModule = Module::factory()->create([
+            'name' => 'A active module',
+            'code' => 'root-active-module',
+        ]);
+        $inactiveModule = Module::factory()->create([
+            'name' => 'Z inactive module',
+            'code' => 'root-inactive-module',
+            'status' => RecordStatus::Inactive->value,
+        ]);
+
+        $this->actingAs($root)
+            ->get(route('home'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Inicio')
+                ->where('moduleCatalog.0.code', $activeModule->code)
+                ->where('moduleCatalog.0.isAvailable', true)
+                ->where('moduleCatalog.1.code', $inactiveModule->code)
+                ->where('moduleCatalog.1.isAvailable', false));
+
+        $this->actingAs($root)
+            ->get(route('modulo', $activeModule->code))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Inicio')
+                ->where('activeModule', $activeModule->code));
+
+        $this->actingAs($root)
+            ->get(route('modulo', 'proyectos-configuracion'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Inicio')
+                ->where('activeModule', 'proyectos-configuracion')
+                ->where('moduleName', 'Proyectos Configuración'));
+
+        $this->actingAs($root)
+            ->get(route('modulo', $inactiveModule->code))
+            ->assertNotFound();
     }
 }

@@ -1,8 +1,8 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 
-defineProps({
+const props = defineProps({
   users: {
     type: Object,
     required: true,
@@ -15,11 +15,24 @@ defineProps({
     type: Boolean,
     default: false,
   },
+  unclassifiedSearch: {
+    type: String,
+    default: '',
+  },
 });
 
 const page = usePage();
 const flash = computed(() => page.props.flash ?? {});
 const classifyingUserId = ref(null);
+const searchForm = useForm({ unclassified_search: props.unclassifiedSearch });
+
+function searchUnclassifiedUsers() {
+  searchForm.get('/admin/users', {
+    preserveScroll: true,
+    preserveState: true,
+    replace: true,
+  });
+}
 
 function classifyAsEmployee(user) {
   classifyingUserId.value = user.id;
@@ -163,6 +176,32 @@ function paginationLabel(label) {
             Root debe confirmar manualmente qué cuentas corresponden a empleados de DATAella. No se asigna ningún rol al clasificarlas.
           </p>
         </div>
+        <form
+          class="flex flex-col gap-3 border-b border-amber-100 p-5 sm:flex-row"
+          @submit.prevent="searchUnclassifiedUsers"
+        >
+          <label for="unclassified-user-search" class="sr-only">Buscar identidad sin clasificar</label>
+          <input
+            id="unclassified-user-search"
+            v-model="searchForm.unclassified_search"
+            type="search"
+            maxlength="100"
+            placeholder="Buscar por nombre o correo"
+            class="min-w-0 flex-1 rounded border border-[#cbd8e0] px-3 py-2.5 text-sm outline-none focus:border-[#790000] focus:ring-2 focus:ring-[#790000]/15"
+          />
+          <button
+            type="submit"
+            :disabled="searchForm.processing"
+            class="rounded border border-amber-700 px-4 py-2.5 text-sm font-semibold text-amber-900 hover:bg-amber-50 disabled:opacity-60"
+          >
+            Buscar
+          </button>
+        </form>
+        <div class="flex justify-end border-b border-[#e6edf1] px-5 py-3">
+          <span class="text-xs font-semibold text-[#627d91]">
+            {{ unclassifiedUsers.from ?? 0 }}–{{ unclassifiedUsers.to ?? 0 }} de {{ unclassifiedUsers.total }}
+          </span>
+        </div>
         <div v-if="unclassifiedUsers.data.length" class="divide-y divide-[#edf1f3]">
           <div
             v-for="user in unclassifiedUsers.data"
@@ -184,8 +223,35 @@ function paginationLabel(label) {
           </div>
         </div>
         <p v-else class="px-5 py-6 text-sm text-[#71899a]">
-          No hay identidades pendientes de clasificación.
+          {{ searchForm.unclassified_search
+            ? 'No hay identidades que coincidan con la búsqueda.'
+            : 'No hay identidades pendientes de clasificación.' }}
         </p>
+        <nav
+          v-if="unclassifiedUsers.links.length > 3"
+          aria-label="Paginación de identidades sin clasificar"
+          class="flex flex-wrap items-center justify-center gap-1 border-t border-[#e6edf1] px-4 py-3"
+        >
+          <template v-for="link in unclassifiedUsers.links" :key="`${link.label}-${link.url}`">
+            <Link
+              v-if="link.url"
+              :href="link.url"
+              :aria-current="link.active ? 'page' : undefined"
+              :class="link.active
+                ? 'border-[#790000] bg-[#790000] text-white'
+                : 'border-[#dbe4ea] bg-white text-[#455f73] hover:bg-[#f7fafb]'"
+              class="rounded border px-3 py-1.5 text-xs font-semibold"
+            >
+              {{ paginationLabel(link.label) }}
+            </Link>
+            <span
+              v-else
+              class="rounded border border-[#e7ecef] px-3 py-1.5 text-xs text-[#a2b1bb]"
+            >
+              {{ paginationLabel(link.label) }}
+            </span>
+          </template>
+        </nav>
       </section>
     </div>
   </main>

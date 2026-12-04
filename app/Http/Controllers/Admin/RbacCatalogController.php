@@ -7,13 +7,16 @@ use App\Models\Role;
 use App\Models\SystemPermission;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class RbacCatalogController extends Controller
 {
     /**
      * Return the read-only RBAC catalog for authorized platform administrators.
      */
-    public function __invoke(): JsonResponse
+    public function __invoke(Request $request): JsonResponse|Response
     {
         $roles = Role::query()
             ->with([
@@ -43,9 +46,15 @@ class RbacCatalogController extends Controller
             ])
             ->all();
 
-        return response()->json([
+        $catalog = [
             'roles' => $roles,
             'permissions' => $permissions,
-        ]);
+        ];
+
+        if ($request->expectsJson()) {
+            return response()->json($catalog);
+        }
+
+        return Inertia::render('Admin/Rbac/Catalog', $catalog);
     }
 }

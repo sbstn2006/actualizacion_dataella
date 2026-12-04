@@ -13,6 +13,7 @@ const props = defineProps({
 
 const page = usePage();
 const authUser = computed(() => page.props.auth?.user ?? null);
+const hasGlobalModuleAccess = computed(() => authUser.value?.canConfigurePlatform === true);
 const userName = computed(() => authUser.value?.name ?? 'Usuario');
 const userEmail = computed(() => authUser.value?.email ?? '');
 const isSupportUser = computed(() => authUser.value?.canOpenSupportSessions ?? false);
@@ -73,9 +74,11 @@ const moduleCards = computed(() => [
       code: legacyModule.key,
       label: catalogModule?.name ?? legacyModule.label,
       icon: legacyModule.icon,
-      isConfigured: catalogModule !== undefined,
-      isActive: catalogModule?.isActive === true,
-      isAvailable: catalogModule?.isAvailable === true,
+      isConfigured: catalogModule !== undefined || hasGlobalModuleAccess.value,
+      isActive: catalogModule?.isActive ?? hasGlobalModuleAccess.value,
+      isAvailable: hasGlobalModuleAccess.value
+        ? catalogModule?.isActive ?? true
+        : catalogModule?.isAvailable === true,
     };
   }),
   ...props.moduleCatalog
@@ -86,7 +89,9 @@ const moduleCards = computed(() => [
       icon: 'Blocks',
       isConfigured: true,
       isActive: module.isActive === true,
-      isAvailable: module.isAvailable === true,
+      isAvailable: hasGlobalModuleAccess.value
+        ? module.isActive === true
+        : module.isAvailable === true,
     })),
 ]);
 
@@ -126,15 +131,24 @@ function canOpenNavigationItem(key) {
     return isSupportUser.value;
   }
 
+  if (hasGlobalModuleAccess.value) {
+    const module = catalogByCode.value.get(key);
+
+    return module ? module.isActive : legacyModuleCodes.has(key);
+  }
+
   return availableModuleCodes.value.has(key);
 }
 
 function isModuleConfigured(key) {
-  return catalogByCode.value.has(key);
+  return catalogByCode.value.has(key)
+    || (hasGlobalModuleAccess.value && legacyModuleCodes.has(key));
 }
 
 function isModuleActive(key) {
-  return catalogByCode.value.get(key)?.isActive === true;
+  const module = catalogByCode.value.get(key);
+
+  return module ? module.isActive : hasGlobalModuleAccess.value && legacyModuleCodes.has(key);
 }
 
 function navigate(key) {
@@ -151,7 +165,7 @@ function navigate(key) {
     return;
   }
 
-  if (availableModuleCodes.value.has(key)) {
+  if (canOpenNavigationItem(key)) {
     router.visit(`/modulo/${encodeURIComponent(key)}`);
   }
 }

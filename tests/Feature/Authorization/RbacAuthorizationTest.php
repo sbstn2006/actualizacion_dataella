@@ -103,6 +103,26 @@ class RbacAuthorizationTest extends TestCase
             ->assertJsonFragment(['code' => SystemPermissionCode::ClientsManageGlobal->value]);
     }
 
+    public function test_user_with_active_permission_receives_an_inertia_rbac_catalog_page(): void
+    {
+        $this->seed(RbacSeeder::class);
+
+        $root = Role::query()->where('code', RoleCode::Root->value)->firstOrFail();
+        $user = User::factory()->active()->create();
+        $user->role()->associate($root);
+        $user->save();
+
+        $this->actingAs($user)
+            ->get(route('admin.rbac.catalog'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Admin/Rbac/Catalog')
+                ->has('roles')
+                ->has('permissions')
+                ->where('roles.0.code', RoleCode::CompanyAdministrator->value)
+                ->where('permissions.0.code', SystemPermissionCode::CatalogManage->value));
+    }
+
     public function test_user_without_permission_receives_forbidden_response(): void
     {
         $this->seed(RbacSeeder::class);
