@@ -17,6 +17,7 @@ use App\Http\Controllers\Admin\UserCompanyAccessController;
 use App\Http\Controllers\Admin\UserModuleAssignmentController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\PhoneContactController;
+use App\Http\Controllers\PresupuestoController;
 use App\Models\Company;
 use App\Models\Module;
 use App\Models\User;
@@ -271,6 +272,13 @@ Route::middleware(['auth', 'user.active'])->group(function () {
         Route::patch('/{contractId}/periods/{periodId}/modules/{itemId}/cancel', [ContractAdministrationController::class, 'cancelDirectModule'])
             ->whereNumber(['contractId', 'periodId', 'itemId'])
             ->name('modules.cancel');
+    });
+
+    Route::prefix('presupuestos')->name('presupuestos.')->group(function () {
+        Route::get('/', [PresupuestoController::class, 'index'])->name('index');
+        Route::get('/crear', [PresupuestoController::class, 'create'])->name('create');
+        Route::post('/', [PresupuestoController::class, 'store'])->name('store');
+        Route::patch('/{presupuesto}/toggle-active', [PresupuestoController::class, 'toggleActive'])->name('toggle-active');
     });
 
     Route::get('/perfil/telefono', [PhoneContactController::class, 'show'])->name('profile.phone');
