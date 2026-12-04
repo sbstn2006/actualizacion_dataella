@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services;
+namespace App\Services\Rbac;
 
 use App\Models\Presupuesto;
 use App\Models\User;

@@ -8,7 +8,6 @@ class StorePresupuestoRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        // Ajusta aquí según tu sistema de permisos/roles (ej. Gate o permission)
         return $this->user() !== null;
     }
 

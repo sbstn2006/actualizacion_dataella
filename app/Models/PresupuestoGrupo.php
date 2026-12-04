@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class PresupuestoGrupo extends Model
 {
-    protected $table = 'presupuestos_grupos';
+    protected $table = 'presupuestosgrupos';
 
     public $timestamps = false;
 
