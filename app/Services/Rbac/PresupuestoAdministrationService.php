@@ -35,7 +35,7 @@ class PresupuestoAdministrationService
                 'total' => $computed['total'],
                 'representante' => $payload['representante'] ?? $actor->name,
                 'observacion' => $payload['observacion'] ?? null,
-                'idEstado' => (int) ($payload['idEstado'] ?? 1),
+                'idEstado' => (int) ($payload['idEstado'] ?? Presupuesto::ACTIVE_STATE_ID),
                 'idEmpresa' => (int) $payload['idEmpresa'],
                 'idPresupuestoPrincipal' => isset($payload['idPresupuestoPrincipal'])
                     ? (int) $payload['idPresupuestoPrincipal']
@@ -63,7 +63,7 @@ class PresupuestoAdministrationService
      */
     public function updatePresupuesto(User $actor, Presupuesto $presupuesto, array $payload, array $items): Presupuesto
     {
-        return DB::transaction(function () use ($actor, $presupuesto, $payload, $items): Presupuesto {
+        return DB::transaction(function () use ($presupuesto, $payload, $items): Presupuesto {
             $computed = $this->calculateTotals(
                 items: $items,
                 globalDiscountPercent: (float) ($payload['descuento'] ?? $presupuesto->descuento ?? 0),

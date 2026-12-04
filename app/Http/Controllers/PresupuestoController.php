@@ -164,7 +164,9 @@ class PresupuestoController extends Controller
         $this->companyForBudgetManagement($actor, (int) $presupuesto->idEmpresa);
 
         $presupuesto->update([
-            'idEstado' => (int) $presupuesto->idEstado === 1 ? 0 : 1,
+            'idEstado' => (int) $presupuesto->idEstado === Presupuesto::ACTIVE_STATE_ID
+                ? Presupuesto::INACTIVE_STATE_ID
+                : Presupuesto::ACTIVE_STATE_ID,
         ]);
 
         return back()->with('success', 'Estado del presupuesto actualizado.');

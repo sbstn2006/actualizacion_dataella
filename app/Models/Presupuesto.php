@@ -10,7 +10,12 @@ class Presupuesto extends Model
 {
     protected $table = 'presupuestos';
 
+    public const int ACTIVE_STATE_ID = 1;
+
+    public const int INACTIVE_STATE_ID = 2;
+
     public const CREATED_AT = 'fechaRegistro';
+
     public const UPDATED_AT = 'fechaActualizacion';
 
     protected $fillable = [

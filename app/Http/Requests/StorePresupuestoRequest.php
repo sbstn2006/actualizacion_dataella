@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Enums\IdentityType;
 use App\Enums\SystemPermissionCode;
+use App\Models\Presupuesto;
 use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -32,7 +33,11 @@ class StorePresupuestoRequest extends FormRequest
             'representante' => ['nullable', 'string', 'max:255'],
             'correo' => ['nullable', 'email', 'max:255'],
             'observacion' => ['nullable', 'string', 'max:2000'],
-            'idEstado' => ['nullable', 'integer', Rule::in([0, 1])],
+            'idEstado' => [
+                'nullable',
+                'integer',
+                Rule::in([Presupuesto::ACTIVE_STATE_ID, Presupuesto::INACTIVE_STATE_ID]),
+            ],
             'idPresupuestoPrincipal' => [
                 'nullable',
                 'integer',
