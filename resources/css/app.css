@@ -20,3 +20,29 @@
         cursor: not-allowed;
     }
 }
+
+@layer components {
+    .back-link {
+        display: inline-flex;
+        width: fit-content;
+        align-items: center;
+        gap: 0.5rem;
+        border-radius: 0.5rem;
+        background-color: #18364b;
+        padding: 0.5rem 1rem;
+        color: #fff;
+        font-size: 0.875rem;
+        font-weight: 600;
+        box-shadow: 0 1px 2px rgb(0 0 0 / 0.1);
+        transition: background-color 150ms ease;
+    }
+
+    .back-link:hover {
+        background-color: #102b46;
+    }
+
+    .back-link:focus-visible {
+        outline: 2px solid #19b6b1;
+        outline-offset: 2px;
+    }
+}

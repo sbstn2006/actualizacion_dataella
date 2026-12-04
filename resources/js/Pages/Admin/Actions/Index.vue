@@ -88,7 +88,7 @@ function paginationLabel(label) {
           <Link href="/admin/categories" class="text-sm font-semibold text-[#790000] hover:underline">
             Categorías
           </Link>
-          <Link href="/" class="text-sm font-semibold text-[#790000] hover:underline">
+          <Link href="/" class="back-link">
             Volver al portal
           </Link>
         </div>

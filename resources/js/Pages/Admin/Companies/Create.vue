@@ -64,7 +64,7 @@ function createCompany() {
             <header class="flex flex-col gap-2 border-b border-[#dbe4ea] pb-5">
                 <Link
                     href="/admin/companies"
-                    class="text-sm font-semibold text-[#790000] hover:underline"
+                    class="back-link"
                 >
                     Volver a empresas
                 </Link>

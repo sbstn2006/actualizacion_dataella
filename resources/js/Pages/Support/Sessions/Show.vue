@@ -17,7 +17,7 @@ function closeSession() {
   <main class="min-h-screen bg-[#f3f6f8] px-4 py-8 text-[#264762] sm:px-8">
     <div class="mx-auto flex max-w-4xl flex-col gap-5">
       <header class="border-b border-[#dbe4ea] pb-5">
-        <Link href="/support/sessions" class="text-sm font-semibold text-[#790000] hover:underline">Volver a mis sesiones</Link>
+        <Link href="/support/sessions" class="back-link">Volver a mis sesiones</Link>
         <h1 class="mt-3 text-2xl font-bold text-[#18364b]">{{ session.company?.name }} · {{ session.targetUser?.name }}</h1>
         <p class="mt-2 text-sm text-slate-600">Ticket {{ session.ticketReference }} · Autorizó {{ session.authorizedBy }}</p>
         <p class="mt-1 text-sm">{{ session.reason }}</p>

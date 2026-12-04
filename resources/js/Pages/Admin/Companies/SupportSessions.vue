@@ -95,7 +95,7 @@ function eventLabel(action) {
   <main class="min-h-screen bg-[#f3f6f8] px-4 py-8 text-[#264762] sm:px-8">
     <div class="mx-auto flex max-w-6xl flex-col gap-6">
       <header class="flex flex-col gap-2 border-b border-[#dbe4ea] pb-5">
-        <Link :href="`/admin/companies/${company.id}`" class="text-sm font-semibold text-[#790000] hover:underline">
+        <Link :href="`/admin/companies/${company.id}`" class="back-link">
           Volver a {{ company.name }}
         </Link>
         <p class="text-xs font-bold uppercase tracking-[0.18em] text-[#790000]">Autorización temporal</p>

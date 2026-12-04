@@ -125,7 +125,7 @@ function paginationLabel(label) {
             <Link href="/admin/custom-products" class="w-fit text-sm font-semibold text-[#790000] hover:underline">
               Buscar otro cliente
             </Link>
-            <Link :href="`/admin/companies/${company.id}`" class="w-fit text-sm font-semibold text-[#790000] hover:underline">
+            <Link :href="`/admin/companies/${company.id}`" class="back-link">
               Volver a {{ company.name }}
             </Link>
           </div>

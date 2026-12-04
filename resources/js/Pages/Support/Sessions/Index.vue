@@ -28,7 +28,7 @@ function stateLabel(state) {
   <main class="min-h-screen bg-[#f3f6f8] px-4 py-8 text-[#264762] sm:px-8">
     <div class="mx-auto flex max-w-5xl flex-col gap-6">
       <header class="border-b border-[#dbe4ea] pb-5">
-        <Link href="/" class="text-sm font-semibold text-[#790000] hover:underline">Volver al portal</Link>
+        <Link href="/" class="back-link">Volver al portal</Link>
         <p class="mt-3 text-xs font-bold uppercase tracking-[0.18em] text-[#790000]">Soporte DATAella</p>
         <h1 class="mt-1 text-2xl font-bold text-[#18364b]">Mis accesos temporales</h1>
         <p class="mt-2 text-sm text-[#627d91]">La sesión conserva tu identidad y solo permite consultar el alcance aprobado.</p>

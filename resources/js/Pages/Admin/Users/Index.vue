@@ -63,7 +63,7 @@ function paginationLabel(label) {
             Un rol no concede acceso a módulos de empresas clientes.
           </p>
         </div>
-        <Link href="/" class="text-sm font-semibold text-[#790000] hover:underline">
+        <Link href="/" class="back-link">
           Volver al portal
         </Link>
       </header>

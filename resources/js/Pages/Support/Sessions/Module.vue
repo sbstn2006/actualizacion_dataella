@@ -15,7 +15,7 @@ defineProps({
   <main class="min-h-screen bg-[#f3f6f8] px-4 py-8 text-[#264762] sm:px-8">
     <div class="mx-auto flex max-w-4xl flex-col gap-5">
       <header class="border-b border-[#dbe4ea] pb-5">
-        <Link :href="`/support/sessions/${session.id}`" class="text-sm font-semibold text-[#790000] hover:underline">
+        <Link :href="`/support/sessions/${session.id}`" class="back-link">
           Volver a la sesión
         </Link>
         <p class="mt-3 text-xs font-bold uppercase tracking-[0.18em] text-[#790000]">Acceso temporal · Solo lectura</p>

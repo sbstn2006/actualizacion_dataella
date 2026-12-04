@@ -97,7 +97,7 @@ function deactivatePhone(contact) {
             Si verificas este número y autorizas su uso, podrá utilizarse para el segundo factor de autenticación al iniciar sesión.
           </p>
         </div>
-        <Link href="/" class="text-sm font-semibold text-[#790000] hover:underline">
+        <Link href="/" class="back-link">
           Volver al portal
         </Link>
       </header>

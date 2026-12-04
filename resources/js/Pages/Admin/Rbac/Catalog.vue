@@ -26,7 +26,7 @@ defineProps({
             Consulta los roles y permisos configurados. Este catálogo es de solo lectura.
           </p>
         </div>
-        <Link href="/" class="text-sm font-semibold text-[#790000] hover:underline">
+        <Link href="/" class="back-link">
           Volver al portal
         </Link>
       </header>

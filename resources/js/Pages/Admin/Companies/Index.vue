@@ -47,7 +47,7 @@ function paginationLabel(label) {
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-4">
-          <Link href="/" class="text-sm font-semibold text-[#790000] hover:underline">Volver al portal</Link>
+          <Link href="/" class="back-link">Volver al portal</Link>
           <Link
             v-if="canCreateCompany"
             href="/admin/companies/create"

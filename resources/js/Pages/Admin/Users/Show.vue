@@ -45,7 +45,7 @@ function updateRole() {
           <h1 class="text-2xl font-bold text-[#18364b]">Detalle de usuario</h1>
           <p class="text-sm text-[#627d91]">Consulta de identidad y asignación del rol global.</p>
         </div>
-        <Link href="/admin/users" class="text-sm font-semibold text-[#790000] hover:underline">
+        <Link href="/admin/users" class="back-link">
           Volver a usuarios
         </Link>
         <Link

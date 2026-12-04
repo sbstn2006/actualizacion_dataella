@@ -88,7 +88,7 @@ function paginationLabel(label) {
         <div class="flex flex-wrap gap-4 print:hidden">
           <Link href="/admin/products" class="text-sm font-semibold text-[#790000] hover:underline">Catálogo</Link>
           <Link href="/admin/actions" class="text-sm font-semibold text-[#790000] hover:underline">Acciones</Link>
-          <Link href="/" class="text-sm font-semibold text-[#790000] hover:underline">Volver al portal</Link>
+          <Link href="/" class="back-link">Volver al portal</Link>
           <Link :href="exportUrl" target="_blank" class="rounded border border-[#790000] px-3 py-2 text-sm font-semibold text-[#790000] hover:bg-[#790000]/5">
             Imprimir / Guardar PDF
           </Link>

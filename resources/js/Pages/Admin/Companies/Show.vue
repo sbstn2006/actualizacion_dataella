@@ -194,7 +194,7 @@ function formatDate(value) {
                 <div class="flex flex-col gap-2">
                     <Link
                         href="/admin/companies"
-                        class="text-sm font-semibold text-[#790000] hover:underline"
+                        class="back-link"
                     >
                         Volver a empresas
                     </Link>

@@ -25,7 +25,7 @@ function formatMoney(value) {
         <div class="flex flex-col gap-2">
           <Link
             :href="`/presupuestos?idEmpresa=${props.presupuesto.company.id}`"
-            class="inline-flex w-fit items-center gap-2 rounded-lg bg-[#18364b] px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#102b46] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#19b6b1] focus-visible:ring-offset-2"
+            class="back-link"
           >
             <span aria-hidden="true">←</span>
             Volver a presupuestos

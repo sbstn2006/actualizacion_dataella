@@ -29,7 +29,7 @@ function printCategories() {
           <p v-if="search" class="mt-1 text-sm text-[#627d91]">Filtro: {{ search }}</p>
         </div>
         <div class="flex items-center gap-4 print:hidden">
-          <Link href="/admin/categories" class="text-sm font-semibold text-[#790000] hover:underline">Volver a categorías</Link>
+          <Link href="/admin/categories" class="back-link print:hidden">Volver a categorías</Link>
           <button type="button" class="rounded bg-[#790000] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#5f0000]" @click="printCategories">
             Imprimir / Guardar PDF
           </button>

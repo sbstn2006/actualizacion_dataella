@@ -105,7 +105,7 @@ function handleSubmit() {
 
         <Link
           href="/login"
-          class="mt-5 inline-flex items-center text-sm font-medium text-[#790000] hover:underline"
+          class="mt-5 back-link"
         >
           Volver al inicio de sesión
         </Link>
