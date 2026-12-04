@@ -53,7 +53,6 @@ class PresupuestoAdministrationService
                 $presupuesto->grupos()->create($item);
             }
 
-            // Aquí puedes enganchar tu registro de auditoría del módulo de presupuestos
             return $presupuesto->fresh(['grupos', 'company']);
         });
     }

@@ -191,7 +191,6 @@ Route::middleware(['auth', 'user.active'])->group(function () {
             ->whereNumber(['contractId', 'periodId', 'itemId'])
             ->name('modules.cancel');
     });
-    // ... después de Route::prefix('admin/contracts')->...
 
     Route::prefix('presupuestos')->name('presupuestos.')->group(function () {
         Route::get('/', [PresupuestoController::class, 'index'])->name('index');
@@ -199,8 +198,6 @@ Route::middleware(['auth', 'user.active'])->group(function () {
         Route::post('/', [PresupuestoController::class, 'store'])->name('store');
         Route::patch('/{presupuesto}/toggle-active', [PresupuestoController::class, 'toggleActive'])->name('toggle-active');
     });
-
-    // ... antes de Route::get('/perfil/telefono', ...)
 
     Route::get('/perfil/telefono', [PhoneContactController::class, 'show'])->name('profile.phone');
     Route::post('/perfil/telefono', [PhoneContactController::class, 'store'])->name('profile.phone.store');
