@@ -27,10 +27,21 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  currencies: {
+    type: Array,
+    default: () => [],
+  },
 });
 
 const page = usePage();
 const flash = computed(() => page.props.flash ?? {});
+const currencyDisplayNames = new Intl.DisplayNames(['es'], { type: 'currency' });
+const currencyOptions = computed(() => props.currencies
+  .map((code) => ({
+    code,
+    name: currencyDisplayNames.of(code) ?? code,
+  }))
+  .sort((first, second) => first.name.localeCompare(second.name, 'es')));
 const productForms = reactive({});
 const moduleForms = reactive({});
 const eventForms = reactive({});
@@ -70,6 +81,14 @@ function productForm(periodId) {
   });
 
   return productForms[periodId];
+}
+
+function clearCurrencyWithoutPrice(periodId) {
+  const form = productForm(periodId);
+
+  if (form.unit_price === '') {
+    form.currency = '';
+  }
 }
 
 function moduleForm(periodId) {
@@ -425,12 +444,22 @@ function formatDate(value) {
                 </label>
                 <label class="flex flex-col gap-2 text-sm font-semibold text-[#455f73]">
                   Precio unitario
-                  <input v-model="productForm(period.id).unit_price" type="number" min="0" step="0.01" class="rounded border border-[#cbd8e0] px-3 py-2.5" />
+                  <input v-model="productForm(period.id).unit_price" type="number" min="0" step="0.01" class="rounded border border-[#cbd8e0] px-3 py-2.5" @input="clearCurrencyWithoutPrice(period.id)" />
                   <span v-if="productForm(period.id).errors.unit_price" role="alert" class="font-normal text-[#790000]">{{ productForm(period.id).errors.unit_price }}</span>
                 </label>
                 <label class="flex flex-col gap-2 text-sm font-semibold text-[#455f73]">
                   Moneda
-                  <input v-model="productForm(period.id).currency" maxlength="3" placeholder="COP" class="rounded border border-[#cbd8e0] px-3 py-2.5" />
+                  <select
+                    v-model="productForm(period.id).currency"
+                    :required="productForm(period.id).unit_price !== ''"
+                    :disabled="productForm(period.id).unit_price === ''"
+                    class="rounded border border-[#cbd8e0] bg-white px-3 py-2.5 disabled:cursor-not-allowed disabled:bg-[#f3f6f8] disabled:text-[#71899a]"
+                  >
+                    <option value="">Selecciona una moneda</option>
+                    <option v-for="currency in currencyOptions" :key="currency.code" :value="currency.code">
+                      {{ currency.name }} ({{ currency.code }})
+                    </option>
+                  </select>
                   <span v-if="productForm(period.id).errors.currency" role="alert" class="font-normal text-[#790000]">{{ productForm(period.id).errors.currency }}</span>
                 </label>
               </div>

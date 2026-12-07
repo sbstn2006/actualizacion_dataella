@@ -196,6 +196,15 @@ class UserAccessAssignmentService
         ];
     }
 
+    public function companyForUserAdministration(User $actor, int $companyId, bool $write): Company
+    {
+        $company = $this->companyForActor($actor, $companyId, $write, $write);
+        $this->authorizePermission($actor, SystemPermissionCode::CompanyUsersManage);
+        $this->authorizePermission($actor, SystemPermissionCode::UserModuleAssignmentsManage);
+
+        return $company;
+    }
+
     public function associateCompanyUser(User $actor, int $companyId, int $userId, string $reason): User
     {
         return DB::transaction(function () use ($actor, $companyId, $userId, $reason): User {
@@ -259,8 +268,16 @@ class UserAccessAssignmentService
         int $userId,
         int $moduleId,
         string $reason,
+        ?int $companyRoleId = null,
     ): UserModuleAssignment {
-        return DB::transaction(function () use ($actor, $companyId, $userId, $moduleId, $reason): UserModuleAssignment {
+        return DB::transaction(function () use (
+            $actor,
+            $companyId,
+            $userId,
+            $moduleId,
+            $reason,
+            $companyRoleId,
+        ): UserModuleAssignment {
             $lockedActor = $this->lockActor($actor);
             $company = $this->companyForActor($lockedActor, $companyId, true, true);
             $this->authorizePermission($lockedActor, SystemPermissionCode::UserModuleAssignmentsManage);
@@ -297,6 +314,7 @@ class UserAccessAssignmentService
                 $assignment = UserModuleAssignment::query()->create([
                     'user_id' => $target->getKey(),
                     'company_id' => $company->getKey(),
+                    'company_role_id' => $companyRoleId,
                     'module_id' => $module->getKey(),
                     'status' => UserAccessAssignmentStatus::Active,
                     'confirmed_at' => $now,
@@ -306,6 +324,11 @@ class UserAccessAssignmentService
                 $result = 'succeeded';
             } elseif ($assignment->status === UserAccessAssignmentStatus::Active
                 && $assignment->confirmed_at->greaterThanOrEqualTo($windowStart)) {
+                if ($assignment->company_role_id !== $companyRoleId) {
+                    $assignment->company_role_id = $companyRoleId;
+                    $assignment->save();
+                }
+
                 $action = UserAccessAssignmentEventAction::ModuleAssigned;
                 $result = 'unchanged';
             } else {
@@ -313,6 +336,7 @@ class UserAccessAssignmentService
                 $assignment->status = UserAccessAssignmentStatus::Active;
                 $assignment->confirmed_at = $now;
                 $assignment->granted_by_user_id = $lockedActor->getKey();
+                $assignment->company_role_id = $companyRoleId;
                 $assignment->revoked_at = null;
                 $assignment->revoked_by_user_id = null;
                 $assignment->revocation_reason = null;
@@ -391,6 +415,7 @@ class UserAccessAssignmentService
         int $moduleId,
         int $actionId,
         string $reason,
+        ?int $companyRoleId = null,
     ): UserActionAssignment {
         return DB::transaction(function () use (
             $actor,
@@ -399,6 +424,7 @@ class UserAccessAssignmentService
             $moduleId,
             $actionId,
             $reason,
+            $companyRoleId,
         ): UserActionAssignment {
             $lockedActor = $this->lockActor($actor);
             $company = $this->companyForActor($lockedActor, $companyId, true, true);
@@ -456,6 +482,7 @@ class UserAccessAssignmentService
                     'user_module_assignment_id' => $moduleAssignment->getKey(),
                     'module_action_id' => $moduleAction->getKey(),
                     'module_id' => $module->getKey(),
+                    'company_role_id' => $companyRoleId,
                     'status' => UserAccessAssignmentStatus::Active,
                     'confirmed_at' => $now,
                     'granted_by_user_id' => $lockedActor->getKey(),
@@ -464,6 +491,11 @@ class UserAccessAssignmentService
                 $result = 'succeeded';
             } elseif ($assignment->status === UserAccessAssignmentStatus::Active
                 && $assignment->confirmed_at->greaterThanOrEqualTo($moduleAssignment->confirmed_at)) {
+                if ($assignment->company_role_id !== $companyRoleId) {
+                    $assignment->company_role_id = $companyRoleId;
+                    $assignment->save();
+                }
+
                 $action = UserAccessAssignmentEventAction::ActionAssigned;
                 $result = 'unchanged';
             } else {
@@ -471,6 +503,7 @@ class UserAccessAssignmentService
                 $assignment->status = UserAccessAssignmentStatus::Active;
                 $assignment->confirmed_at = $now;
                 $assignment->granted_by_user_id = $lockedActor->getKey();
+                $assignment->company_role_id = $companyRoleId;
                 $assignment->revoked_at = null;
                 $assignment->revoked_by_user_id = null;
                 $assignment->revocation_reason = null;

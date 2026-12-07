@@ -11,13 +11,16 @@ use App\Enums\SystemPermissionCode;
 use App\Models\Company;
 use App\Models\CompanyAdministrationAudit;
 use App\Models\CompanyGroup;
+use App\Models\CompanyRole;
 use App\Models\DataellaCompanyAccessGrant;
 use App\Models\Role;
 use App\Models\SystemPermission;
 use App\Models\User;
 use App\Services\Rbac\CompanyAdministrationService;
 use Database\Seeders\RbacSeeder;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -82,6 +85,42 @@ class CompanyAdministrationTest extends TestCase
 
         $this->assertSame($root->getKey(), $viewAudit->actor_user_id);
         $this->assertSame($company->getKey(), $viewAudit->company_id);
+    }
+
+    public function test_company_user_creation_populates_the_legacy_company_id_when_present(): void
+    {
+        $this->seed(RbacSeeder::class);
+        $root = $this->userWithRole(RoleCode::Root);
+        $company = Company::factory()->create();
+
+        Schema::table('users', function (Blueprint $table): void {
+            $table->integer('idEmpresa')->nullable();
+        });
+
+        $companyRole = CompanyRole::query()->create([
+            'company_id' => $company->getKey(),
+            'name' => 'Empleado',
+            'status' => RecordStatus::Active,
+            'created_by_user_id' => $root->getKey(),
+        ]);
+
+        $this->actingAs($root)
+            ->post(route('admin.companies.users.store', $company->getKey()), [
+                'name' => 'Usuario de empresa',
+                'email' => 'usuario@empresa.example',
+                'password' => 'SecurePassword123!',
+                'password_confirmation' => 'SecurePassword123!',
+                'company_role_id' => $companyRole->getKey(),
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success', 'El usuario fue creado y recibió los accesos del rol seleccionado.');
+
+        $this->assertDatabaseHas('users', [
+            'email' => 'usuario@empresa.example',
+            'idEmpresa' => $company->getKey(),
+            'company_id' => $company->getKey(),
+            'identity_type' => IdentityType::CompanyEmployee->value,
+        ]);
     }
 
     public function test_company_nit_can_be_omitted_but_a_dv_cannot_be_submitted_alone(): void

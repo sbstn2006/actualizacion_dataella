@@ -59,9 +59,14 @@ class HandleInertiaRequests extends Middleware
                     'name' => $user->name,
                     'email' => $user->email,
                     'companyId' => $user->company_id,
+                    'globalRoleCode' => $user->role?->code,
                     'canManageUserAssignments' => $user->identity_type === IdentityType::CompanyEmployee
                         && $user->can(SystemPermissionCode::UserModuleAssignmentsManage->value),
                     'canManageFunctionalUsers' => $user->can(SystemPermissionCode::CompanyUsersManage->value)
+                        && $user->can(SystemPermissionCode::UserModuleAssignmentsManage->value),
+                    'canManageCompanyDirectory' => $user->identity_type === IdentityType::DataellaEmployee
+                        && $user->can(SystemPermissionCode::ClientsManage->value)
+                        && $user->can(SystemPermissionCode::CompanyUsersManage->value)
                         && $user->can(SystemPermissionCode::UserModuleAssignmentsManage->value),
                     'canManageCatalog' => $user->can(SystemPermissionCode::CatalogManage->value),
                     'canManageClientProducts' => $user->identity_type === IdentityType::DataellaEmployee

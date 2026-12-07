@@ -95,6 +95,81 @@ class RoleAssignmentService
         });
     }
 
+    public function assignCompanyEmployeeRole(
+        User $actor,
+        int $targetUserId,
+        int $roleId,
+    ): UserAdministrationAudit {
+        return DB::transaction(function () use ($actor, $targetUserId, $roleId): UserAdministrationAudit {
+            $lockedActor = User::query()->lockForUpdate()->findOrFail($actor->getKey());
+            Gate::forUser($lockedActor)->authorize(SystemPermissionCode::DataellaUsersRolesAssign->value);
+
+            if ($lockedActor->identity_type !== IdentityType::DataellaEmployee) {
+                throw new AuthorizationException;
+            }
+
+            $target = User::query()
+                ->where('identity_type', IdentityType::CompanyEmployee->value)
+                ->lockForUpdate()
+                ->findOrFail($targetUserId);
+
+            if (! $target->isActive()) {
+                throw ValidationException::withMessages([
+                    'user_id' => 'No se pueden asignar roles a cuentas inactivas.',
+                ]);
+            }
+
+            if ($target->company_id === null) {
+                throw ValidationException::withMessages([
+                    'user_id' => 'El usuario de empresa debe estar asociado a una empresa.',
+                ]);
+            }
+
+            if ($lockedActor->is($target)) {
+                throw new AuthorizationException('No puedes cambiar tu propio rol.');
+            }
+
+            $newRole = Role::query()->lockForUpdate()->findOrFail($roleId);
+
+            if ($newRole->status !== RecordStatus::Active
+                || ! in_array($newRole->code, [
+                    RoleCode::CompanyAdministrator->value,
+                    RoleCode::OperationalUser->value,
+                ], true)) {
+                throw ValidationException::withMessages([
+                    'role_id' => 'El rol seleccionado no es válido para un usuario de empresa.',
+                ]);
+            }
+
+            $previousRole = Role::query()->lockForUpdate()->find($target->role_id);
+
+            if ((int) $target->role_id === (int) $newRole->getKey()) {
+                return $this->recordRoleAssignment(
+                    $lockedActor,
+                    $target,
+                    $previousRole,
+                    $newRole,
+                    UserAdministrationAuditResult::Unchanged,
+                    [],
+                    IdentityType::CompanyEmployee,
+                );
+            }
+
+            $target->role()->associate($newRole);
+            $target->save();
+
+            return $this->recordRoleAssignment(
+                $lockedActor,
+                $target,
+                $previousRole,
+                $newRole,
+                UserAdministrationAuditResult::Succeeded,
+                [],
+                IdentityType::CompanyEmployee,
+            );
+        });
+    }
+
     public function classifyAsDataellaEmployee(User $actor, int $targetUserId): UserAdministrationAudit
     {
         return DB::transaction(function () use ($actor, $targetUserId): UserAdministrationAudit {
@@ -173,6 +248,7 @@ class RoleAssignmentService
         Role $newRole,
         UserAdministrationAuditResult $result,
         array $revokedGrantIds,
+        IdentityType $identityType = IdentityType::DataellaEmployee,
     ): UserAdministrationAudit {
         return UserAdministrationAudit::query()->create([
             'actor_user_id' => $actor->getKey(),
@@ -180,8 +256,8 @@ class RoleAssignmentService
             'action' => UserAdministrationAuditAction::RoleAssigned,
             'previous_role_id' => $previousRole?->getKey(),
             'new_role_id' => $newRole->getKey(),
-            'previous_identity_type' => IdentityType::DataellaEmployee->value,
-            'new_identity_type' => IdentityType::DataellaEmployee->value,
+            'previous_identity_type' => $identityType->value,
+            'new_identity_type' => $identityType->value,
             'result' => $result,
             'reason' => $result === UserAdministrationAuditResult::Succeeded
                 ? 'role_changed'

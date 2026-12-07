@@ -229,6 +229,14 @@ function formatDate(value) {
 
                     <Link
                         v-if="canManageUserAssignments"
+                        :href="`/admin/companies/${company.id}/users`"
+                        class="mt-2 w-fit rounded border border-[#790000] px-4 py-2 text-sm font-semibold text-[#790000] hover:bg-[#790000]/5"
+                    >
+                        Administrar cuentas de acceso y roles
+                    </Link>
+
+                    <Link
+                        v-if="canManageUserAssignments"
                         :href="`/admin/companies/${company.id}/functional-users`"
                         class="mt-2 w-fit rounded border border-[#790000] px-4 py-2 text-sm font-semibold text-[#790000] hover:bg-[#790000]/5"
                     >

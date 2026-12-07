@@ -5,9 +5,12 @@ use App\Enums\RecordStatus;
 use App\Enums\SystemPermissionCode;
 use App\Http\Controllers\Admin\CatalogActionController;
 use App\Http\Controllers\Admin\CategoryController;
+use App\Http\Controllers\Admin\CentralUserController;
 use App\Http\Controllers\Admin\CompanyAdministrationController;
 use App\Http\Controllers\Admin\CompanyContactController;
 use App\Http\Controllers\Admin\CompanyProductController;
+use App\Http\Controllers\Admin\CompanyRoleController;
+use App\Http\Controllers\Admin\CompanyUserAdministrationController;
 use App\Http\Controllers\Admin\ContractAdministrationController;
 use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Admin\RbacCatalogController;
@@ -131,10 +134,52 @@ Route::middleware(['auth', 'user.active'])->group(function () {
             ->name('classify-internal');
     });
 
+    Route::prefix('admin/central-users')->name('admin.central-users.')->group(function (): void {
+        Route::get('/', [CentralUserController::class, 'index'])
+            ->middleware('can:dataella_users.view')
+            ->name('index');
+        Route::post('/', [CentralUserController::class, 'store'])
+            ->middleware('can:dataella_users.roles.assign')
+            ->name('store');
+        Route::put('/{userId}', [CentralUserController::class, 'update'])
+            ->whereNumber('userId')
+            ->middleware('can:dataella_users.roles.assign')
+            ->name('update');
+        Route::patch('/{userId}/company-global-role', [CentralUserController::class, 'updateCompanyGlobalRole'])
+            ->whereNumber('userId')
+            ->middleware('can:dataella_users.roles.assign')
+            ->name('company-global-role.update');
+    });
+
+    Route::get('/admin/company-users', [CompanyUserAdministrationController::class, 'directory'])
+        ->middleware([
+            'can:clients.manage',
+            'can:company_users.manage',
+            'can:user_module_assignments.manage',
+        ])
+        ->name('admin.company-users.index');
+
     Route::prefix('admin/companies')->name('admin.companies.')->group(function (): void {
         Route::get('/', [CompanyAdministrationController::class, 'index'])->name('index');
         Route::get('/create', [CompanyAdministrationController::class, 'create'])->name('create');
         Route::post('/', [CompanyAdministrationController::class, 'store'])->name('store');
+        Route::prefix('{companyId}/users')->name('users.')
+            ->whereNumber('companyId')
+            ->middleware(['can:company_users.manage', 'can:user_module_assignments.manage'])
+            ->group(function (): void {
+                Route::get('/', [CompanyUserAdministrationController::class, 'index'])->name('index');
+                Route::post('/', [CompanyUserAdministrationController::class, 'store'])->name('store');
+                Route::put('/{userId}', [CompanyUserAdministrationController::class, 'update'])
+                    ->whereNumber('userId')
+                    ->name('update');
+                Route::post('/roles', [CompanyRoleController::class, 'store'])->name('roles.store');
+                Route::put('/roles/{roleId}', [CompanyRoleController::class, 'update'])
+                    ->whereNumber('roleId')
+                    ->name('roles.update');
+                Route::patch('/roles/{roleId}/status', [CompanyRoleController::class, 'updateStatus'])
+                    ->whereNumber('roleId')
+                    ->name('roles.status');
+            });
         Route::get('/{companyId}/custom-products', [CompanyProductController::class, 'index'])
             ->whereNumber('companyId')
             ->middleware('can:clients.manage')
@@ -153,19 +198,19 @@ Route::middleware(['auth', 'user.active'])->group(function () {
             ->name('custom-products.destroy');
         Route::get('/{companyId}/functional-users', [CompanyContactController::class, 'index'])
             ->whereNumber('companyId')
-            ->middleware(['can:company_users.manage', 'can:user_module_assignments.manage'])
+            ->middleware(['can:clients.manage', 'can:company_users.manage', 'can:user_module_assignments.manage'])
             ->name('functional-users.index');
         Route::post('/{companyId}/functional-users', [CompanyContactController::class, 'store'])
             ->whereNumber('companyId')
-            ->middleware(['can:company_users.manage', 'can:user_module_assignments.manage'])
+            ->middleware(['can:clients.manage', 'can:company_users.manage', 'can:user_module_assignments.manage'])
             ->name('functional-users.store');
         Route::put('/{companyId}/functional-users/{contactId}', [CompanyContactController::class, 'update'])
             ->whereNumber(['companyId', 'contactId'])
-            ->middleware(['can:company_users.manage', 'can:user_module_assignments.manage'])
+            ->middleware(['can:clients.manage', 'can:company_users.manage', 'can:user_module_assignments.manage'])
             ->name('functional-users.update');
         Route::delete('/{companyId}/functional-users/{contactId}', [CompanyContactController::class, 'destroy'])
             ->whereNumber(['companyId', 'contactId'])
-            ->middleware(['can:company_users.manage', 'can:user_module_assignments.manage'])
+            ->middleware(['can:clients.manage', 'can:company_users.manage', 'can:user_module_assignments.manage'])
             ->name('functional-users.destroy');
         Route::get('/{companyId}', [CompanyAdministrationController::class, 'show'])
             ->whereNumber('companyId')
@@ -192,6 +237,7 @@ Route::middleware(['auth', 'user.active'])->group(function () {
             ->name('contracts.store');
         Route::get('/{companyId}/user-access', [UserModuleAssignmentController::class, 'index'])
             ->whereNumber('companyId')
+            ->middleware('can:clients.manage')
             ->name('user-access.index');
         Route::get('/{companyId}/support-sessions', [SupportAccessSessionController::class, 'index'])
             ->whereNumber('companyId')
@@ -211,18 +257,23 @@ Route::middleware(['auth', 'user.active'])->group(function () {
             ->name('support-sessions.revoke');
         Route::post('/{companyId}/users/associate', [UserModuleAssignmentController::class, 'associate'])
             ->whereNumber('companyId')
+            ->middleware('can:clients.manage')
             ->name('user-access.users.associate');
         Route::post('/{companyId}/users/{userId}/modules/{moduleId}', [UserModuleAssignmentController::class, 'assignModule'])
             ->whereNumber(['companyId', 'userId', 'moduleId'])
+            ->middleware('can:clients.manage')
             ->name('user-access.modules.assign');
         Route::patch('/{companyId}/users/{userId}/modules/{moduleId}/revoke', [UserModuleAssignmentController::class, 'revokeModule'])
             ->whereNumber(['companyId', 'userId', 'moduleId'])
+            ->middleware('can:clients.manage')
             ->name('user-access.modules.revoke');
         Route::post('/{companyId}/users/{userId}/modules/{moduleId}/actions/{actionId}', [UserModuleAssignmentController::class, 'assignAction'])
             ->whereNumber(['companyId', 'userId', 'moduleId', 'actionId'])
+            ->middleware('can:clients.manage')
             ->name('user-access.actions.assign');
         Route::patch('/{companyId}/users/{userId}/modules/{moduleId}/actions/{actionId}/revoke', [UserModuleAssignmentController::class, 'revokeAction'])
             ->whereNumber(['companyId', 'userId', 'moduleId', 'actionId'])
+            ->middleware('can:clients.manage')
             ->name('user-access.actions.revoke');
     });
 

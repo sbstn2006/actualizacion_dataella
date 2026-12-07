@@ -4,6 +4,7 @@ import { Link, router, usePage } from '@inertiajs/vue3';
 import DashboardHero from './DashboardHero.vue';
 import Icon from './Icon.vue';
 import ModalAddSolution from './ModalAddSolution.vue';
+import UrlShortenerDemo from './UrlShortenerDemo.vue';
 
 const props = defineProps({
   moduleCatalog: {
@@ -33,6 +34,7 @@ const hasBudgetAccess = computed(() => authUser.value?.canManageBudgets === true
 const userName = computed(() => authUser.value?.name ?? 'Usuario');
 const userEmail = computed(() => authUser.value?.email ?? '');
 const isSupportUser = computed(() => authUser.value?.canOpenSupportSessions ?? false);
+const isCompanyAdministrator = computed(() => authUser.value?.globalRoleCode === 'company_administrator');
 const addSolutionOpen = ref(false);
 const pinnedModuleCodes = ref([]);
 const pinnedPreferenceError = ref('');
@@ -143,6 +145,9 @@ const moduleByPage = {
   'Admin/Companies/Index': 'cliente',
   'Admin/Companies/Create': 'cliente',
   'Admin/Companies/Show': 'cliente',
+  'Admin/Companies/Users': 'usuario',
+  'Admin/Companies/UserAccess': 'usuario',
+  'Admin/Companies/UserDirectory': 'usuario',
   'Admin/Companies/SupportSessions': 'support-sessions',
   'Admin/CompanyProducts/Directory': 'cliente-personalizado',
   'Admin/CompanyProducts/Index': 'cliente-personalizado',
@@ -162,6 +167,7 @@ const titleByPage = {
   'Admin/CompanyProducts/Index': 'Cliente personalizado',
   'Admin/CompanyContacts/Index': 'Usuarios del cliente',
   'Admin/Companies/UserAccess': 'Usuarios y asignaciones',
+  'Admin/Companies/Users': 'Usuarios y roles de empresa',
   'Admin/Companies/SupportSessions': 'Accesos temporales de soporte',
   'Admin/Contracts/Index': 'Contratos',
   'Admin/Contracts/Show': 'Contrato',
@@ -452,7 +458,17 @@ onMounted(loadPinnedSolutions);
           <span v-if="!collapsed" class="min-w-0 flex-1 truncate">Empresas, contratos y cobertura</span>
         </Link>
         <Link
-          v-if="authUser?.canManageUserAssignments && authUser?.companyId"
+          v-if="authUser?.canManageCompanyDirectory"
+          href="/admin/company-users"
+          class="mt-1 flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-[13px] font-medium text-[#b6c8d7] transition-colors hover:bg-white/10 hover:text-white"
+          :class="collapsed && 'justify-center px-0'"
+          @click="mobileOpen = false"
+        >
+          <Icon name="UsersRound" class="size-[17px] shrink-0 text-[#83a2b9]" />
+          <span v-if="!collapsed" class="min-w-0 flex-1 truncate">Usuarios y roles por empresa</span>
+        </Link>
+        <Link
+          v-if="authUser?.canManageUserAssignments && authUser?.companyId && !isCompanyAdministrator"
           :href="`/admin/companies/${authUser.companyId}/user-access`"
           class="mt-1 flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-[13px] font-medium text-[#b6c8d7] transition-colors hover:bg-white/10 hover:text-white"
           :class="collapsed && 'justify-center px-0'"
@@ -462,7 +478,17 @@ onMounted(loadPinnedSolutions);
           <span v-if="!collapsed" class="min-w-0 flex-1 truncate">Usuarios y asignaciones</span>
         </Link>
         <Link
-          v-if="authUser?.canManageFunctionalUsers && authUser?.companyId"
+          v-if="authUser?.canManageUserAssignments && authUser?.companyId"
+          :href="`/admin/companies/${authUser.companyId}/users`"
+          class="mt-1 flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-[13px] font-medium text-[#b6c8d7] transition-colors hover:bg-white/10 hover:text-white"
+          :class="collapsed && 'justify-center px-0'"
+          @click="mobileOpen = false"
+        >
+          <Icon name="UsersRound" class="size-[17px] shrink-0 text-[#83a2b9]" />
+          <span v-if="!collapsed" class="min-w-0 flex-1 truncate">Usuarios y roles de empresa</span>
+        </Link>
+        <Link
+          v-if="authUser?.canManageFunctionalUsers && authUser?.companyId && !isCompanyAdministrator"
           :href="`/admin/companies/${authUser.companyId}/functional-users`"
           class="mt-1 flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-[13px] font-medium text-[#b6c8d7] transition-colors hover:bg-white/10 hover:text-white"
           :class="collapsed && 'justify-center px-0'"
@@ -598,6 +624,9 @@ onMounted(loadPinnedSolutions);
           :modules="moduleCards"
           :pinned-modules="pinnedSolutions"
           @navigate="navigate"
+        />
+        <UrlShortenerDemo
+          v-else-if="activeModule === 'url-shortener-demo'"
         />
         <section v-else class="mx-auto flex max-w-5xl flex-col gap-6 rounded-lg border border-amber-200 bg-amber-50 p-5 text-amber-950">
           <div>

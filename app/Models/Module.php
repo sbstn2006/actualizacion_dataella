@@ -13,6 +13,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['name', 'code', 'description', 'status'])]
 class Module extends Model
 {
+    public const string URL_SHORTENER_DEMO_CODE = 'url-shortener-demo';
+
     /** @use HasFactory<ModuleFactory> */
     use HasFactory;
 

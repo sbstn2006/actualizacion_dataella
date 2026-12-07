@@ -87,6 +87,7 @@ class ContractAdministrationController extends Controller
                     'code' => $module->code,
                 ])
                 ->all(),
+            'currencies' => config('currencies.codes'),
         ]);
     }
 

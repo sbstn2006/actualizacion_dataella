@@ -60,6 +60,7 @@ class UserAdministrationController extends Controller
                 : null,
             'unclassifiedSearch' => $unclassifiedSearch,
             'canClassifyUsers' => $canClassifyUsers,
+            'canManageCentralUsers' => $actor->can(SystemPermissionCode::DataellaUsersRolesAssign->value),
         ]);
     }
 

@@ -173,6 +173,50 @@ class ContractManagementTest extends TestCase
         $this->assertDatabaseMissing('contract_product_module_snapshots', ['module_id' => $addedLater->getKey()]);
     }
 
+    public function test_product_line_requires_a_supported_currency_and_persists_the_selected_currency(): void
+    {
+        $this->travelTo('2026-01-15 12:00:00');
+        $this->seed(RbacSeeder::class);
+        $root = $this->userWithRole(RoleCode::Root);
+        $company = Company::factory()->create();
+        $product = Product::factory()->create();
+        $contract = $this->createContract($root, $company, '2026-01-15T12:00:00', '2027-01-15T12:00:00');
+        $period = $contract->periods()->firstOrFail();
+        $url = route('admin.contracts.products.store', [
+            'contractId' => $contract->getKey(),
+            'periodId' => $period->getKey(),
+        ]);
+
+        $this->actingAs($root)->postJson($url, [
+            'product_id' => $product->getKey(),
+            'quantity' => 1,
+            'unit_price' => '125.50',
+            'currency' => 'ZZZ',
+        ])->assertUnprocessable()
+            ->assertJsonPath('errors.currency.0', 'Selecciona una moneda válida de la lista.');
+
+        $this->actingAs($root)->post($url, [
+            'product_id' => $product->getKey(),
+            'quantity' => 1,
+            'unit_price' => '125.50',
+            'currency' => 'COP',
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('contract_product_items', [
+            'contract_period_id' => $period->getKey(),
+            'product_id' => $product->getKey(),
+            'unit_price' => '125.50',
+            'currency' => 'COP',
+        ]);
+
+        $this->actingAs($root)->get(route('admin.contracts.show', $contract->getKey()))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where(
+                'currencies',
+                fn ($currencies): bool => $currencies->contains('COP'),
+            ));
+    }
+
     public function test_product_and_direct_sources_are_deduplicated_with_all_sources_visible(): void
     {
         $this->travelTo('2026-01-15 12:00:00');

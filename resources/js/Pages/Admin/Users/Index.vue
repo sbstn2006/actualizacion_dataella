@@ -15,6 +15,10 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  canManageCentralUsers: {
+    type: Boolean,
+    default: false,
+  },
   unclassifiedSearch: {
     type: String,
     default: '',
@@ -63,9 +67,12 @@ function paginationLabel(label) {
             Un rol no concede acceso a módulos de empresas clientes.
           </p>
         </div>
-        <Link href="/" class="back-link">
-          Volver al portal
-        </Link>
+        <div class="flex flex-wrap items-center gap-3">
+          <Link v-if="canManageCentralUsers" href="/admin/central-users" class="rounded border border-[#790000] px-4 py-2 text-sm font-semibold text-[#790000] hover:bg-[#790000]/5">
+            Administración global de usuarios
+          </Link>
+          <Link href="/" class="back-link">Volver al portal</Link>
+        </div>
       </header>
 
       <p

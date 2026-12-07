@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'user_module_assignment_id',
     'module_action_id',
     'module_id',
+    'company_role_id',
     'status',
     'confirmed_at',
     'granted_by_user_id',
@@ -34,6 +35,11 @@ class UserActionAssignment extends Model
     public function module(): BelongsTo
     {
         return $this->belongsTo(Module::class);
+    }
+
+    public function companyRole(): BelongsTo
+    {
+        return $this->belongsTo(CompanyRole::class);
     }
 
     public function events(): HasMany

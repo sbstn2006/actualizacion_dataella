@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'user_id',
     'company_id',
+    'company_role_id',
     'module_id',
     'status',
     'confirmed_at',
@@ -29,6 +30,11 @@ class UserModuleAssignment extends Model
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);
+    }
+
+    public function companyRole(): BelongsTo
+    {
+        return $this->belongsTo(CompanyRole::class);
     }
 
     public function module(): BelongsTo
