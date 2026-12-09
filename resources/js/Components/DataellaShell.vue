@@ -139,6 +139,7 @@ const availableSolutions = computed(() => moduleCards.value
 const pinnedSolutions = computed(() => availableSolutions.value
   .filter((module) => pinnedModuleCodes.value.includes(module.key)));
 const moduleByPage = {
+  'Catalogo/Index': 'catalogo',
   'Admin/Actions/Index': 'acciones',
   'Admin/Categories/Index': 'categoria',
   'Admin/Products/Index': 'catalogo',
@@ -157,6 +158,7 @@ const moduleByPage = {
   'Presupuestos/Show': 'presupuesto',
 };
 const titleByPage = {
+  'Catalogo/Index': 'Catálogo y productos',
   'Admin/Actions/Index': 'Acciones',
   'Admin/Categories/Index': 'Categoría',
   'Admin/Products/Index': 'Catálogo',
@@ -446,6 +448,16 @@ onMounted(loadPinnedSolutions);
         >
           <Icon name="UsersRound" class="size-[17px] shrink-0 text-[#83a2b9]" />
           <span v-if="!collapsed" class="min-w-0 flex-1 truncate">Usuarios DATAella</span>
+        </Link>
+        <Link
+          v-if="authUser?.canManageCatalog"
+          href="/catalogo"
+          class="mt-1 flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-[13px] font-medium text-[#b6c8d7] transition-colors hover:bg-white/10 hover:text-white"
+          :class="collapsed && 'justify-center px-0'"
+          @click="mobileOpen = false"
+        >
+          <Icon name="Blocks" class="size-[17px] shrink-0 text-[#83a2b9]" />
+          <span v-if="!collapsed" class="min-w-0 flex-1 truncate">Catálogo y productos</span>
         </Link>
         <Link
           v-if="authUser?.canViewCompanies"

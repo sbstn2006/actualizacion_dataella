@@ -1,6 +1,6 @@
 <script setup>
-import { reactive, ref } from 'vue';
-import { router } from '@inertiajs/vue3';
+import { computed, reactive, ref } from 'vue';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 
 const props = defineProps({
   items: { type: Object, required: true },
@@ -9,8 +9,11 @@ const props = defineProps({
   clasificaciones: { type: Array, default: () => [] },
 });
 
+const page = usePage();
 const editingId = ref(null);
 const searchText = ref(props.filters?.search ?? '');
+const validationErrors = computed(() => Object.values(page.props.errors ?? {}).flat());
+const flash = computed(() => page.props.flash ?? {});
 
 const form = reactive({
   grupoES: '',
@@ -88,10 +91,23 @@ function onSearch() {
     { preserveState: true, replace: true }
   );
 }
+
+function paginationLabel(label) {
+  return label.replace('&laquo;', '‹').replace('&raquo;', '›');
+}
 </script>
 
 <template>
   <div class="space-y-6 p-6">
+    <Head title="Catálogo y productos" />
+
+    <p v-if="flash.success" role="status" class="rounded bg-emerald-50 p-3 text-sm text-emerald-800">
+      {{ flash.success }}
+    </p>
+    <div v-if="validationErrors.length" role="alert" class="rounded bg-rose-50 p-3 text-sm text-rose-800">
+      <p v-for="(error, index) in validationErrors" :key="index">{{ error }}</p>
+    </div>
+
     <!-- Registro y edición -->
     <div class="bg-white rounded-lg shadow p-6 space-y-6">
       <div class="flex items-center gap-3">
@@ -284,6 +300,23 @@ function onSearch() {
           </tbody>
         </table>
       </div>
+
+      <nav v-if="items.links?.length > 3" aria-label="Paginación del catálogo" class="flex flex-wrap justify-center gap-1">
+        <template v-for="link in items.links" :key="`${link.label}-${link.url}`">
+          <Link
+            v-if="link.url"
+            :href="link.url"
+            :aria-current="link.active ? 'page' : undefined"
+            :class="link.active ? 'border-red-900 bg-red-900 text-white' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'"
+            class="rounded border px-3 py-1.5 text-xs font-semibold"
+          >
+            {{ paginationLabel(link.label) }}
+          </Link>
+          <span v-else class="rounded border border-gray-200 px-3 py-1.5 text-xs text-gray-400">
+            {{ paginationLabel(link.label) }}
+          </span>
+        </template>
+      </nav>
     </div>
   </div>
 </template>

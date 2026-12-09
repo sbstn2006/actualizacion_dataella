@@ -336,11 +336,16 @@ Route::middleware(['auth', 'user.active'])->group(function () {
         Route::patch('/{presupuesto}/toggle-active', [PresupuestoController::class, 'toggleActive'])->name('toggle-active');
     });
 
-    Route::prefix('catalogo')->name('catalogo.')->group(function () {
-    Route::get('/', [CatalogoController::class, 'index'])->name('index');
-    Route::post('/', [CatalogoController::class, 'store'])->name('store');
-    Route::put('/{catalogo}', [CatalogoController::class, 'update'])->name('update');
-    });
+    Route::prefix('catalogo')
+        ->name('catalogo.')
+        ->middleware('can:catalog.manage')
+        ->group(function (): void {
+            Route::get('/', [CatalogoController::class, 'index'])->name('index');
+            Route::post('/', [CatalogoController::class, 'store'])->name('store');
+            Route::put('/{catalogo}', [CatalogoController::class, 'update'])
+                ->whereNumber('catalogo')
+                ->name('update');
+        });
 
     Route::get('/perfil/telefono', [PhoneContactController::class, 'show'])->name('profile.phone');
     Route::post('/perfil/telefono', [PhoneContactController::class, 'store'])->name('profile.phone.store');
