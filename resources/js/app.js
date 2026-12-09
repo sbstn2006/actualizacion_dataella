@@ -15,7 +15,8 @@ createInertiaApp({
         const page = pages[`./Pages/${name}.vue`];
 
         if ((name.startsWith('Admin/') && name !== 'Admin/Categories/Print')
-            || name.startsWith('Presupuestos/')) {
+            || name.startsWith('Presupuestos/')
+            || name.startsWith('Catalogo/')) {
             page.default.layout ??= DataellaShell;
         }
 

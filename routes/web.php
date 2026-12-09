@@ -19,6 +19,7 @@ use App\Http\Controllers\Admin\UserAdministrationController;
 use App\Http\Controllers\Admin\UserCompanyAccessController;
 use App\Http\Controllers\Admin\UserModuleAssignmentController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CatalogoController;
 use App\Http\Controllers\PhoneContactController;
 use App\Http\Controllers\PresupuestoController;
 use App\Models\Company;
@@ -334,6 +335,17 @@ Route::middleware(['auth', 'user.active'])->group(function () {
             ->name('show');
         Route::patch('/{presupuesto}/toggle-active', [PresupuestoController::class, 'toggleActive'])->name('toggle-active');
     });
+
+    Route::prefix('catalogo')
+        ->name('catalogo.')
+        ->middleware('can:catalog.manage')
+        ->group(function (): void {
+            Route::get('/', [CatalogoController::class, 'index'])->name('index');
+            Route::post('/', [CatalogoController::class, 'store'])->name('store');
+            Route::put('/{catalogo}', [CatalogoController::class, 'update'])
+                ->whereNumber('catalogo')
+                ->name('update');
+        });
 
     Route::get('/perfil/telefono', [PhoneContactController::class, 'show'])->name('profile.phone');
     Route::post('/perfil/telefono', [PhoneContactController::class, 'store'])->name('profile.phone.store');
