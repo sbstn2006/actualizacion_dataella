@@ -20,6 +20,7 @@ use App\Http\Controllers\Admin\UserCompanyAccessController;
 use App\Http\Controllers\Admin\UserModuleAssignmentController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CatalogoController;
+use App\Http\Controllers\OrdenCompraController;
 use App\Http\Controllers\PhoneContactController;
 use App\Http\Controllers\PresupuestoController;
 use App\Models\Company;
@@ -345,6 +346,12 @@ Route::middleware(['auth', 'user.active'])->group(function () {
             Route::put('/{catalogo}', [CatalogoController::class, 'update'])
                 ->whereNumber('catalogo')
                 ->name('update');
+        });
+    
+    Route::prefix('ordenes-compra')->name('ordenes-compra.')->group(function () {
+        Route::get('/', [OrdenCompraController::class, 'index'])->name('index');
+        Route::post('/', [OrdenCompraController::class, 'store'])->name('store');
+        Route::patch('/{orden}/status', [OrdenCompraController::class, 'updateStatus'])->name('status.update');
         });
 
     Route::get('/perfil/telefono', [PhoneContactController::class, 'show'])->name('profile.phone');
