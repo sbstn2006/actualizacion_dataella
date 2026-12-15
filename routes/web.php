@@ -348,7 +348,7 @@ Route::middleware(['auth', 'user.active'])->group(function () {
                 ->name('update');
         });
     
-    Route::prefix('ordenes-compra')->name('ordenes-compra.')->group(function () {
+    Route::prefix('orden-de-compra')->name('orden-de-compra.')->group(function () {
         Route::get('/', [OrdenCompraController::class, 'index'])->name('index');
         Route::post('/', [OrdenCompraController::class, 'store'])->name('store');
         Route::patch('/{orden}/status', [OrdenCompraController::class, 'updateStatus'])->name('status.update');
@@ -452,10 +452,25 @@ Route::middleware(['auth', 'user.active'])->group(function () {
             return redirect()->route('presupuestos.index');
         }
 
+        if ($user instanceof User
+            && $user->identity_type === IdentityType::DataellaEmployee
+            && $name === 'orden-de-compra'
+            && ($user->can(SystemPermissionCode::PurchaseOrdersManage->value)
+                || $user->can(SystemPermissionCode::CommercialPortfolioManage->value)
+                || $user->can(SystemPermissionCode::ClientsManage->value)
+                || $hasGlobalModuleAccess)) {
+            return redirect()->route('orden-de-compra.index');
+        }
+
+        if ($user instanceof User
+            && $name === 'catalogo'
+            && ($user->can(SystemPermissionCode::CatalogManage->value) || $hasGlobalModuleAccess)) {
+            return redirect()->route('catalogo.index');
+        }
+
         $catalogModuleRoutes = [
             'acciones' => 'admin.actions.index',
             'categoria' => 'admin.categories.index',
-            'catalogo' => 'admin.products.index',
         ];
 
         if ($user instanceof User

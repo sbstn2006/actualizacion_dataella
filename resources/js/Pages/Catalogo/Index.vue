@@ -182,7 +182,7 @@ function paginationLabel(label) {
             <select v-model="form.idCategoria" class="w-full border-b py-2 text-sm bg-transparent">
               <option value="">Categoría</option>
               <option v-for="cat in categorias" :key="cat.id" :value="cat.id">
-                {{ cat.nombre ?? cat.name ?? `Categoría #${cat.id}` }}
+                {{ cat.nombreCategoria ?? cat.name ?? `Categoría #${cat.id}` }}
               </option>
             </select>
           </div>
