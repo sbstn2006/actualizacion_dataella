@@ -1,6 +1,6 @@
 <script setup>
-import { reactive } from 'vue';
-import { router } from '@inertiajs/vue3';
+import { computed, reactive } from 'vue';
+import { router, usePage } from '@inertiajs/vue3';
 
 const props = defineProps({
   ordenes: { type: Object, required: true },
@@ -8,6 +8,10 @@ const props = defineProps({
   presupuestos: { type: Array, default: () => [] },
   filters: { type: Object, default: () => ({ idCliente: null }) },
 });
+
+const page = usePage();
+const validationErrors = computed(() => Object.values(page.props.errors ?? {}).flat());
+const flash = computed(() => page.props.flash ?? {});
 
 const form = reactive({
   idCliente: props.companies.length === 1 ? props.companies[0].id : '',
@@ -85,18 +89,24 @@ function onSelectPresupuesto() {
 }
 
 function saveOrden() {
-  const rowsSummary = form.rows
-    .filter((r) => r.producto || r.valor)
-    .map((r) => `${r.producto || 'Ítem'} (${r.valor || 0})`)
-    .join(' | ');
+  const rows = form.rows
+    .filter((row) => row.producto.trim() !== '' || row.valor !== '')
+    .map((row) => ({
+      ...row,
+      valor: row.valor !== '' ? Number(row.valor) : null,
+      fecha_inicio: row.fecha_inicio || null,
+      fecha_fin: row.fecha_fin || null,
+      observacion: row.observacion || null,
+    }));
 
   router.post(
     '/orden-de-compra',
     {
       idCliente: form.idCliente ? Number(form.idCliente) : null,
       idPresupuesto: form.idPresupuesto ? Number(form.idPresupuesto) : null,
-      referencia: form.referencia || rowsSummary || null,
+      referencia: form.referencia || null,
       observacion: form.observacion || null,
+      rows,
     },
     {
       preserveScroll: true,
@@ -121,6 +131,13 @@ function clearListFilter() {
 
 <template>
   <div class="space-y-6 p-6">
+    <p v-if="flash.success" role="status" class="rounded bg-emerald-50 p-3 text-sm text-emerald-800">
+      {{ flash.success }}
+    </p>
+    <div v-if="validationErrors.length" role="alert" class="rounded bg-rose-50 p-3 text-sm text-rose-800">
+      <p v-for="(error, index) in validationErrors" :key="index">{{ error }}</p>
+    </div>
+
     <!-- Bloque superior: Orden de compra -->
     <div class="bg-white rounded-lg shadow p-6 space-y-6">
       <div class="flex items-center gap-3">
@@ -197,6 +214,7 @@ function clearListFilter() {
           <input
             type="text"
             v-model="form.referencia"
+            maxlength="100"
             placeholder="Referencia de orden..."
             class="w-full border rounded px-3 py-2 text-sm"
           />
@@ -222,6 +240,7 @@ function clearListFilter() {
                 <input
                   type="text"
                   v-model="row.producto"
+                  maxlength="160"
                   placeholder="Producto..."
                   class="w-full border-b py-1 text-sm focus:outline-none"
                 />
@@ -229,7 +248,8 @@ function clearListFilter() {
               <td class="py-2 px-2">
                 <input
                   type="number"
-                  step="any"
+                  min="0"
+                  step="0.01"
                   v-model="row.valor"
                   placeholder="0"
                   class="w-full border-b py-1 text-sm focus:outline-none"
@@ -253,6 +273,7 @@ function clearListFilter() {
                 <input
                   type="text"
                   v-model="row.estado"
+                  maxlength="30"
                   class="w-full border-b py-1 text-sm focus:outline-none"
                 />
               </td>
@@ -260,6 +281,7 @@ function clearListFilter() {
                 <input
                   type="text"
                   v-model="row.observacion"
+                  maxlength="250"
                   placeholder="Detalle..."
                   class="w-full border-b py-1 text-sm focus:outline-none"
                 />
@@ -325,6 +347,7 @@ function clearListFilter() {
               <th class="py-3 px-2">Cliente</th>
               <th class="py-3 px-2">Presupuesto</th>
               <th class="py-3 px-2">Referencia</th>
+              <th class="py-3 px-2">Productos</th>
               <th class="py-3 px-2">Observación</th>
               <th class="py-3 px-2">Facturación</th>
               <th class="py-3 px-2">Estado</th>
@@ -334,17 +357,31 @@ function clearListFilter() {
             <tr v-for="orden in ordenes.data" :key="orden.id" class="hover:bg-gray-50">
               <td class="py-3 px-2">{{ orden.id }}</td>
               <td class="py-3 px-2">{{ orden.company?.name ?? orden.idCliente }}</td>
-              <td class="py-3 px-2">{{ orden.presupuesto?.nombre ?? orden.idPresupuesto ?? '-' }}</td>
-              <td class="py-3 px-2">{{ orden.referencia ?? '-' }}</td>
-              <td class="py-3 px-2">{{ orden.observacion ?? '-' }}</td>
+              <td class="py-3 px-2">{{ orden.budget?.nombre ?? orden.legacy_budget_id ?? '-' }}</td>
+              <td class="py-3 px-2">{{ orden.reference ?? '-' }}</td>
               <td class="py-3 px-2">
-                {{ orden.estadoFacturacion ?? '-' }}
-                <span v-if="orden.numeroFacturacion">({{ orden.numeroFacturacion }})</span>
+                <ul v-if="orden.items?.length" class="space-y-1">
+                  <li v-for="item in orden.items" :key="item.id">
+                    <span class="font-medium">{{ item.product }}</span>
+                    <span v-if="item.amount !== null"> · {{ item.amount }}</span>
+                    <span v-if="item.start_date || item.end_date">
+                      ({{ item.start_date ?? '—' }} – {{ item.end_date ?? '—' }})
+                    </span>
+                    <span> · {{ item.status }}</span>
+                    <span v-if="item.observation"> · {{ item.observation }}</span>
+                  </li>
+                </ul>
+                <span v-else>-</span>
               </td>
-              <td class="py-3 px-2">{{ orden.idEstado ?? '-' }}</td>
+              <td class="py-3 px-2">{{ orden.observation ?? '-' }}</td>
+              <td class="py-3 px-2">
+                {{ orden.billing_status ?? '-' }}
+                <span v-if="orden.invoice_number">({{ orden.invoice_number }})</span>
+              </td>
+              <td class="py-3 px-2">{{ orden.status_id ?? '-' }}</td>
             </tr>
             <tr v-if="!ordenes.data || ordenes.data.length === 0">
-              <td colspan="7" class="py-6 text-center text-gray-500">
+              <td colspan="8" class="py-6 text-center text-gray-500">
                 No hay órdenes de compra registradas.
               </td>
             </tr>

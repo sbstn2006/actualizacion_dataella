@@ -7,8 +7,9 @@ use App\Enums\IdentityType;
 use App\Enums\RoleCode;
 use App\Models\Company;
 use App\Models\DataellaCompanyAccessGrant;
-use App\Models\OrdenCompra;
 use App\Models\Presupuesto;
+use App\Models\PurchaseOrder;
+use App\Models\PurchaseOrderItem;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\RbacSeeder;
@@ -33,34 +34,24 @@ class OrdenCompraControllerTest extends TestCase
     public function test_commercial_user_sees_only_orders_and_budgets_for_assigned_companies(): void
     {
         $this->seed(RbacSeeder::class);
-        $this->createLegacyOrderTables();
         $root = $this->userWithRole(RoleCode::Root);
         $commercial = $this->userWithRole(RoleCode::DataellaCommercial);
         $assignedCompany = Company::factory()->create(['commercial_status' => 'client']);
         $unassignedCompany = Company::factory()->create(['commercial_status' => 'client']);
         $this->grantCommercialScope($commercial, $assignedCompany, $root);
 
-        $assignedOrder = OrdenCompra::create([
-            'idCliente' => $assignedCompany->getKey(),
-            'idEstado' => 1,
-            'referencia' => 'OC-visible',
-            'idUsuario' => $root->getKey(),
+        $assignedOrder = PurchaseOrder::factory()->create([
+            'company_id' => $assignedCompany->getKey(),
+            'created_by_user_id' => $root->getKey(),
+            'reference' => 'OC-visible',
         ]);
-        OrdenCompra::create([
-            'idCliente' => $unassignedCompany->getKey(),
-            'idEstado' => 1,
-            'referencia' => 'OC-hidden',
-            'idUsuario' => $root->getKey(),
+        PurchaseOrderItem::factory()->for($assignedOrder)->create([
+            'product' => 'Detalle visible',
         ]);
-        $assignedBudget = Presupuesto::create([
-            'idEmpresa' => $assignedCompany->getKey(),
-            'nombre' => 'Presupuesto visible',
-            'total' => 100,
-        ]);
-        Presupuesto::create([
-            'idEmpresa' => $unassignedCompany->getKey(),
-            'nombre' => 'Presupuesto oculto',
-            'total' => 200,
+        PurchaseOrder::factory()->create([
+            'company_id' => $unassignedCompany->getKey(),
+            'created_by_user_id' => $root->getKey(),
+            'reference' => 'OC-hidden',
         ]);
 
         $this->actingAs($commercial)->get(route('orden-de-compra.index'))
@@ -68,8 +59,8 @@ class OrdenCompraControllerTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->has('ordenes.data', 1)
                 ->where('ordenes.data.0.id', (int) $assignedOrder->getKey())
-                ->has('presupuestos', 1)
-                ->where('presupuestos.0.id', (int) $assignedBudget->getKey()));
+                ->where('ordenes.data.0.items.0.product', 'Detalle visible')
+                ->where('presupuestos', []));
     }
 
     public function test_commercial_user_cannot_create_order_for_unassigned_company(): void
@@ -84,38 +75,43 @@ class OrdenCompraControllerTest extends TestCase
         $this->actingAs($commercial)->post(route('orden-de-compra.store'), [
             'idCliente' => $unassignedCompany->getKey(),
             'referencia' => 'OC-no-autorizada',
+            'rows' => [
+                [
+                    'producto' => 'Servicio',
+                    'valor' => 100,
+                    'estado' => 'Activo',
+                ],
+            ],
         ])->assertNotFound();
     }
 
     public function test_commercial_user_cannot_change_status_of_order_for_unassigned_company(): void
     {
         $this->seed(RbacSeeder::class);
-        $this->createLegacyOrderTables();
         $root = $this->userWithRole(RoleCode::Root);
         $commercial = $this->userWithRole(RoleCode::DataellaCommercial);
         $assignedCompany = Company::factory()->create(['commercial_status' => 'client']);
         $unassignedCompany = Company::factory()->create(['commercial_status' => 'client']);
         $this->grantCommercialScope($commercial, $assignedCompany, $root);
-        $order = OrdenCompra::create([
-            'idCliente' => $unassignedCompany->getKey(),
-            'idEstado' => 1,
-            'idUsuario' => $root->getKey(),
+        $order = PurchaseOrder::factory()->create([
+            'company_id' => $unassignedCompany->getKey(),
+            'status_id' => 1,
+            'created_by_user_id' => $root->getKey(),
         ]);
 
         $this->actingAs($commercial)->patch(route('orden-de-compra.status.update', $order), [
             'idEstado' => 2,
         ])->assertNotFound();
 
-        $this->assertDatabaseHas('orden_de_compra', [
+        $this->assertDatabaseHas('purchase_orders', [
             'id' => $order->getKey(),
-            'idEstado' => 1,
+            'status_id' => 1,
         ]);
     }
 
     public function test_root_can_create_order_for_visible_company(): void
     {
         $this->seed(RbacSeeder::class);
-        $this->createLegacyOrderTables();
         $root = $this->userWithRole(RoleCode::Root);
         $company = Company::factory()->create(['commercial_status' => 'client']);
 
@@ -123,15 +119,124 @@ class OrdenCompraControllerTest extends TestCase
             'idCliente' => $company->getKey(),
             'referencia' => 'OC-2026-001',
             'observacion' => 'Orden de prueba',
+            'rows' => [
+                [
+                    'producto' => 'Asesoría',
+                    'valor' => 1250.5,
+                    'fecha_inicio' => '2026-12-01',
+                    'fecha_fin' => '2026-12-31',
+                    'estado' => 'Activo',
+                    'observacion' => 'Primer periodo',
+                ],
+                [
+                    'producto' => 'Soporte',
+                    'valor' => 500,
+                    'estado' => 'Pendiente',
+                ],
+            ],
         ])->assertRedirect();
 
-        $this->assertDatabaseHas('orden_de_compra', [
-            'idCliente' => $company->getKey(),
-            'referencia' => 'OC-2026-001',
-            'observacion' => 'Orden de prueba',
-            'idEstado' => 1,
-            'idUsuario' => $root->getKey(),
+        $this->assertDatabaseHas('purchase_orders', [
+            'company_id' => $company->getKey(),
+            'reference' => 'OC-2026-001',
+            'observation' => 'Orden de prueba',
+            'status_id' => 1,
+            'created_by_user_id' => $root->getKey(),
         ]);
+        $this->assertDatabaseHas('purchase_order_items', [
+            'product' => 'Asesoría',
+            'amount' => 1250.5,
+            'start_date' => '2026-12-01',
+            'end_date' => '2026-12-31',
+            'status' => 'Activo',
+            'observation' => 'Primer periodo',
+            'sort_order' => 0,
+        ]);
+        $this->assertDatabaseHas('purchase_order_items', [
+            'product' => 'Soporte',
+            'amount' => 500,
+            'status' => 'Pendiente',
+            'sort_order' => 1,
+        ]);
+        $this->assertDatabaseCount('purchase_order_items', 2);
+    }
+
+    public function test_order_requires_at_least_one_named_line_item(): void
+    {
+        $this->seed(RbacSeeder::class);
+        $root = $this->userWithRole(RoleCode::Root);
+        $company = Company::factory()->create(['commercial_status' => 'client']);
+
+        $this->actingAs($root)->postJson(route('orden-de-compra.store'), [
+            'idCliente' => $company->getKey(),
+            'rows' => [
+                [
+                    'valor' => 100,
+                    'estado' => 'Activo',
+                ],
+            ],
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('rows.0.producto');
+
+        $this->assertDatabaseCount('purchase_orders', 0);
+        $this->assertDatabaseCount('purchase_order_items', 0);
+    }
+
+    public function test_visible_legacy_budget_can_be_associated_with_an_order(): void
+    {
+        $this->seed(RbacSeeder::class);
+        $this->createLegacyBudgetTables();
+        $root = $this->userWithRole(RoleCode::Root);
+        $company = Company::factory()->create(['commercial_status' => 'client']);
+        $budget = Presupuesto::create([
+            'idEmpresa' => $company->getKey(),
+            'nombre' => 'Presupuesto existente',
+            'total' => 100,
+        ]);
+
+        $this->actingAs($root)->post(route('orden-de-compra.store'), [
+            'idCliente' => $company->getKey(),
+            'idPresupuesto' => $budget->getKey(),
+            'rows' => [
+                [
+                    'producto' => 'Servicio asociado',
+                    'valor' => 100,
+                    'estado' => 'Activo',
+                ],
+            ],
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('purchase_orders', [
+            'company_id' => $company->getKey(),
+            'legacy_budget_id' => $budget->getKey(),
+        ]);
+    }
+
+    public function test_legacy_budget_from_another_company_is_rejected(): void
+    {
+        $this->seed(RbacSeeder::class);
+        $this->createLegacyBudgetTables();
+        $root = $this->userWithRole(RoleCode::Root);
+        $company = Company::factory()->create(['commercial_status' => 'client']);
+        $otherCompany = Company::factory()->create(['commercial_status' => 'client']);
+        $otherCompanyBudget = Presupuesto::create([
+            'idEmpresa' => $otherCompany->getKey(),
+            'nombre' => 'Presupuesto de otra empresa',
+        ]);
+
+        $this->actingAs($root)->postJson(route('orden-de-compra.store'), [
+            'idCliente' => $company->getKey(),
+            'idPresupuesto' => $otherCompanyBudget->getKey(),
+            'rows' => [
+                [
+                    'producto' => 'Servicio',
+                    'estado' => 'Activo',
+                ],
+            ],
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('idPresupuesto');
+
+        $this->assertDatabaseCount('purchase_orders', 0);
     }
 
     private function userWithRole(
@@ -159,27 +264,13 @@ class OrdenCompraControllerTest extends TestCase
         ]);
     }
 
-    private function createLegacyOrderTables(): void
+    private function createLegacyBudgetTables(): void
     {
-        Schema::create('orden_de_compra', function (Blueprint $table): void {
-            $table->id();
-            $table->unsignedBigInteger('idCliente');
-            $table->text('observacion')->nullable();
-            $table->unsignedBigInteger('idEstado')->nullable();
-            $table->unsignedBigInteger('idPresupuesto')->nullable();
-            $table->string('referencia', 100)->nullable();
-            $table->unsignedBigInteger('idUsuario')->nullable();
-            $table->string('estadoFacturacion', 10)->nullable();
-            $table->string('numeroFacturacion', 50)->nullable();
-            $table->timestamp('fechaIns')->nullable();
-            $table->timestamp('fechaUpd')->nullable();
-        });
-
         Schema::create('presupuestos', function (Blueprint $table): void {
             $table->id();
             $table->string('nombre')->nullable();
             $table->unsignedBigInteger('idEmpresa')->nullable();
-            $table->decimal('total', 14, 2)->nullable();
+            $table->decimal('total', 15, 2)->nullable();
             $table->dateTime('vigencia')->nullable();
             $table->dateTime('fechaRegistro')->nullable();
             $table->dateTime('fechaActualizacion')->nullable();
@@ -188,6 +279,10 @@ class OrdenCompraControllerTest extends TestCase
         Schema::create('presupuestosgrupos', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('idPresupuesto');
+            $table->unsignedBigInteger('idGrupo')->nullable();
+            $table->string('observacion_edit', 250)->nullable();
+            $table->decimal('valor_total', 15, 2)->nullable();
+            $table->decimal('valor_unitario', 15, 2)->nullable();
         });
     }
 }

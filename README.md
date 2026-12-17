@@ -248,9 +248,9 @@ En Windows existe `scripts/windows/run-laravel-scheduler.vbs` para una tarea pro
 
 ## 15. Estado actual y funciones pendientes
 
-Implementados con backend: autenticación OTP, gestión de contactos telefónicos, administración RBAC, empresas, contratos/cobertura, asignaciones de módulos/acciones y sesiones temporales de soporte.
+Implementados con backend: autenticación OTP, gestión de contactos telefónicos, administración RBAC, empresas, contratos/cobertura, asignaciones de módulos/acciones, sesiones temporales de soporte y órdenes de compra con líneas de detalle.
 
-Pendientes de integración a datos reales: Kanban Proyectos, Acciones, Categoría, Cliente, Catálogo, Cliente personalizado, Orden De Compra, Dashboard, Presupuesto, Proyectos Dataella, Reportes y Proyectos Configuración. El componente heredado `DataellaShell.vue` conserva contenido de demostración y no es una fuente de datos real. La página actual informa cuando una asignación permite entrar a un módulo que aún no está integrado.
+Pendientes de integración a datos reales: Kanban Proyectos, Acciones, Categoría, Cliente, Catálogo, Cliente personalizado, Dashboard, Presupuesto, Proyectos Dataella, Reportes y Proyectos Configuración. El componente heredado `DataellaShell.vue` conserva contenido de demostración y no es una fuente de datos real. La página actual informa cuando una asignación permite entrar a un módulo que aún no está integrado.
 
 Los registros legacy requieren clasificación y asociación empresarial explícita. No existe un proceso automático de backfill. Los módulos de negocio y la lectura de datos reales por soporte no deben anunciarse como disponibles hasta contar con endpoints y autorización backend probados.
 
