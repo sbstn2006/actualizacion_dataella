@@ -38,11 +38,11 @@ class UserModuleAssignmentTest extends TestCase
         $foreignAction = ModuleAction::factory()->for($secondModule)->create();
         $this->coverModules($root, $company, [$firstModule, $secondModule]);
 
-        $this->actingAs($operator)
+        $this->actingAsWithCompanyContext($operator)
             ->get(route('modulo', $firstModule->code))
             ->assertForbidden();
 
-        $this->actingAs($administrator)
+        $this->actingAsWithCompanyContext($administrator)
             ->post(route('admin.companies.user-access.modules.assign', [
                 'companyId' => $company->getKey(),
                 'userId' => $operator->getKey(),
@@ -53,7 +53,7 @@ class UserModuleAssignmentTest extends TestCase
         $access = app(UserAccessAssignmentService::class);
         $this->assertTrue($access->canUseModule($operator, (int) $firstModule->getKey()));
         $this->assertFalse($access->canUseAction($operator, (int) $action->getKey()));
-        $this->actingAs($operator)
+        $this->actingAsWithCompanyContext($operator)
             ->get(route('modulo', $firstModule->code))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
@@ -61,7 +61,7 @@ class UserModuleAssignmentTest extends TestCase
                 ->where('moduleName', $firstModule->name)
                 ->where('activeModule', $firstModule->code));
 
-        $this->actingAs($administrator)
+        $this->actingAsWithCompanyContext($administrator)
             ->post(route('admin.companies.user-access.actions.assign', [
                 'companyId' => $company->getKey(),
                 'userId' => $operator->getKey(),
@@ -72,7 +72,7 @@ class UserModuleAssignmentTest extends TestCase
 
         $this->assertTrue($access->canUseAction($operator, (int) $action->getKey()));
 
-        $this->actingAs($administrator)
+        $this->actingAsWithCompanyContext($administrator)
             ->postJson(route('admin.companies.user-access.actions.assign', [
                 'companyId' => $company->getKey(),
                 'userId' => $operator->getKey(),
@@ -91,7 +91,7 @@ class UserModuleAssignmentTest extends TestCase
         $operator = $this->companyUser(RoleCode::OperationalUser, $company);
         $module = Module::factory()->create();
 
-        $this->actingAs($administrator)
+        $this->actingAsWithCompanyContext($administrator)
             ->postJson(route('admin.companies.user-access.modules.assign', [
                 'companyId' => $company->getKey(),
                 'userId' => $operator->getKey(),
@@ -100,7 +100,7 @@ class UserModuleAssignmentTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors('module');
 
-        $this->actingAs($administrator)
+        $this->actingAsWithCompanyContext($administrator)
             ->get(route('admin.companies.user-access.index', $company->getKey()))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
@@ -135,10 +135,10 @@ class UserModuleAssignmentTest extends TestCase
         ]);
         $access = app(UserAccessAssignmentService::class);
 
-        $this->actingAs($administrator)->post($route, ['reason' => 'Acceso aprobado'])->assertRedirect();
+        $this->actingAsWithCompanyContext($administrator)->post($route, ['reason' => 'Acceso aprobado'])->assertRedirect();
         $this->assertTrue($access->canUseModule($operator, (int) $module->getKey()));
 
-        $this->actingAs($administrator)
+        $this->actingAsWithCompanyContext($administrator)
             ->patch(route('admin.companies.user-access.modules.revoke', [
                 'companyId' => $company->getKey(),
                 'userId' => $operator->getKey(),
@@ -154,8 +154,8 @@ class UserModuleAssignmentTest extends TestCase
             'reason' => 'Cambio de funciones',
         ]);
 
-        $this->actingAs($administrator)->post($route, ['reason' => 'Renovación de acceso'])->assertRedirect();
-        $this->actingAs($administrator)
+        $this->actingAsWithCompanyContext($administrator)->post($route, ['reason' => 'Renovación de acceso'])->assertRedirect();
+        $this->actingAsWithCompanyContext($administrator)
             ->post(route('admin.companies.user-access.actions.assign', [
                 'companyId' => $company->getKey(),
                 'userId' => $operator->getKey(),
@@ -168,7 +168,7 @@ class UserModuleAssignmentTest extends TestCase
         $this->assertFalse($access->canUseModule($operator, (int) $module->getKey()));
         $this->assertFalse($access->canUseAction($operator, (int) $action->getKey()));
 
-        $this->actingAs($root);
+        $this->actingAsWithCompanyContext($root);
         $appContractService = app(ContractManagementService::class);
         $appContractService->renewContract(
             $root,
@@ -182,11 +182,11 @@ class UserModuleAssignmentTest extends TestCase
         $this->travelTo('2026-02-02 00:00:00');
         $this->assertFalse($access->canUseModule($operator, (int) $module->getKey()));
 
-        $this->actingAs($administrator)->post($route, ['reason' => 'Confirmación posterior a renovación'])->assertRedirect();
+        $this->actingAsWithCompanyContext($administrator)->post($route, ['reason' => 'Confirmación posterior a renovación'])->assertRedirect();
 
         $this->assertTrue($access->canUseModule($operator, (int) $module->getKey()));
         $this->assertFalse($access->canUseAction($operator, (int) $action->getKey()));
-        $this->actingAs($administrator)
+        $this->actingAsWithCompanyContext($administrator)
             ->post(route('admin.companies.user-access.actions.assign', [
                 'companyId' => $company->getKey(),
                 'userId' => $operator->getKey(),
@@ -212,7 +212,7 @@ class UserModuleAssignmentTest extends TestCase
         );
         $module = Module::factory()->create();
 
-        $this->actingAs($administrator)
+        $this->actingAsWithCompanyContext($administrator)
             ->postJson(route('admin.companies.user-access.modules.assign', [
                 'companyId' => $secondCompany->getKey(),
                 'userId' => $otherOperator->getKey(),
@@ -220,7 +220,7 @@ class UserModuleAssignmentTest extends TestCase
             ]), ['reason' => 'Cruce de empresa'])
             ->assertNotFound();
 
-        $this->actingAs($otherOperator)
+        $this->actingAsWithCompanyContext($otherOperator)
             ->postJson(route('admin.companies.user-access.modules.assign', [
                 'companyId' => $secondCompany->getKey(),
                 'userId' => $otherOperator->getKey(),
@@ -228,7 +228,7 @@ class UserModuleAssignmentTest extends TestCase
             ]), ['reason' => 'Autogestión no permitida'])
             ->assertForbidden();
 
-        $this->actingAs($administrator)
+        $this->actingAsWithCompanyContext($administrator)
             ->postJson(route('admin.companies.user-access.modules.assign', [
                 'companyId' => $firstCompany->getKey(),
                 'userId' => $whiteLabelUser->getKey(),
@@ -257,16 +257,16 @@ class UserModuleAssignmentTest extends TestCase
         $module = Module::factory()->create();
         $this->coverModules($root, $company, [$module]);
 
-        $this->actingAs($commercial)
+        $this->actingAsWithCompanyContext($commercial)
             ->get(route('admin.companies.user-access.index', $company->getKey()))
             ->assertOk()
             ->assertInertia(fn ($page) => $page->where('canManage', false));
 
-        $this->actingAs($commercial)
+        $this->actingAsWithCompanyContext($commercial)
             ->get(route('admin.companies.user-access.index', $otherCompany->getKey()))
             ->assertNotFound();
 
-        $this->actingAs($commercial)
+        $this->actingAsWithCompanyContext($commercial)
             ->postJson(route('admin.companies.user-access.modules.assign', [
                 'companyId' => $company->getKey(),
                 'userId' => $operator->getKey(),
@@ -274,7 +274,7 @@ class UserModuleAssignmentTest extends TestCase
             ]), ['reason' => 'Intento comercial'])
             ->assertForbidden();
 
-        $this->actingAs($support)
+        $this->actingAsWithCompanyContext($support)
             ->postJson(route('admin.companies.user-access.modules.assign', [
                 'companyId' => $company->getKey(),
                 'userId' => $operator->getKey(),
@@ -296,7 +296,7 @@ class UserModuleAssignmentTest extends TestCase
         $administrator = $this->companyUser(RoleCode::CompanyAdministrator, $company);
         $unassociated = $this->companyUser(RoleCode::OperationalUser, null);
 
-        $this->actingAs($administrator)
+        $this->actingAsWithCompanyContext($administrator)
             ->post(route('admin.companies.user-access.users.associate', $company->getKey()), [
                 'user_id' => $unassociated->getKey(),
                 'reason' => 'Alta autorizada',
@@ -375,6 +375,16 @@ class UserModuleAssignmentTest extends TestCase
         $user->save();
 
         return $user;
+    }
+
+    private function actingAsWithCompanyContext(User $user): static
+    {
+        $companyId = $user->identity_type === IdentityType::CompanyEmployee
+            ? $user->company_id
+            : null;
+
+        return $this->withSession(['auth.company_id' => $companyId])
+            ->actingAs($user);
     }
 
     private function grantCommercialScope(User $commercial, Company $company, User $root): void

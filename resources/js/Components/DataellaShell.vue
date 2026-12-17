@@ -33,6 +33,8 @@ const hasClientProductAccess = computed(() => authUser.value?.canManageClientPro
 const hasBudgetAccess = computed(() => authUser.value?.canManageBudgets === true);
 const userName = computed(() => authUser.value?.name ?? 'Usuario');
 const userEmail = computed(() => authUser.value?.email ?? '');
+const hasProjectManagementAccess = computed(() => authUser.value?.canManageProjects === true);
+const hasProjectReportAccess = computed(() => authUser.value?.canViewProjectReports === true);
 const isSupportUser = computed(() => authUser.value?.canOpenSupportSessions ?? false);
 const isCompanyAdministrator = computed(() => authUser.value?.globalRoleCode === 'company_administrator');
 const addSolutionOpen = ref(false);
@@ -78,7 +80,12 @@ function hasDirectModuleAccess(key) {
   return (hasCatalogAccess.value && catalogAdminModuleCodes.has(key))
     || (key === 'cliente' && hasClientAccess.value)
     || (key === 'cliente-personalizado' && hasClientProductAccess.value)
-    || (key === 'presupuesto' && hasBudgetAccess.value);
+    || (key === 'presupuesto' && hasBudgetAccess.value)
+    || (['kanban', 'proyectos-dataella'].includes(key)
+      && (hasProjectManagementAccess.value
+        || moduleCatalog.value.some((module) => module.code === 'proyectos-dataella' && module.isAvailable)))
+    || (key === 'reportes' && hasProjectReportAccess.value)
+    || (key === 'proyectos-configuracion' && hasProjectManagementAccess.value);
 }
 
 const catalogByCode = computed(() => new Map(
@@ -156,6 +163,10 @@ const moduleByPage = {
   'Presupuestos/Index': 'presupuesto',
   'Presupuestos/Create': 'presupuesto',
   'Presupuestos/Show': 'presupuesto',
+  'Projects/Index': 'proyectos-dataella',
+  'Projects/Show': 'proyectos-dataella',
+  'Projects/Configuration': 'proyectos-configuracion',
+  'Projects/Reports': 'reportes',
 };
 const titleByPage = {
   'Catalogo/Index': 'Catálogo y productos',
@@ -180,6 +191,10 @@ const titleByPage = {
   'Presupuestos/Index': 'Presupuestos',
   'Presupuestos/Create': 'Crear presupuesto',
   'Presupuestos/Show': 'Detalle presupuesto',
+  'Projects/Index': 'Proyectos Dataella',
+  'Projects/Show': 'Detalle del proyecto',
+  'Projects/Configuration': 'Proyectos Configuración',
+  'Projects/Reports': 'Reportes de proyectos',
 };
 const currentActiveModule = computed(() => {
   if (props.activeModule !== 'dashboard') {
@@ -281,6 +296,18 @@ function navigate(key) {
 
   if (key === 'support-sessions' && isSupportUser.value) {
     router.visit('/support/sessions');
+    return;
+  }
+
+  const projectRoutes = {
+    kanban: '/projects',
+    'proyectos-dataella': '/projects',
+    'proyectos-configuracion': '/project-configurations',
+    reportes: '/project-reports',
+  };
+
+  if (projectRoutes[key] && canOpenNavigationItem(key)) {
+    router.visit(projectRoutes[key]);
     return;
   }
 

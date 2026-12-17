@@ -50,8 +50,8 @@ class RbacAuthorizationTest extends TestCase
         $this->seed(RbacSeeder::class);
 
         $this->assertDatabaseCount('roles', 6);
-        $this->assertDatabaseCount('system_permissions', 14);
-        $this->assertDatabaseCount('role_system_permissions', 27);
+        $this->assertDatabaseCount('system_permissions', 16);
+        $this->assertDatabaseCount('role_system_permissions', 35);
 
         $root = Role::query()->where('code', RoleCode::Root->value)->firstOrFail();
         $administrator = Role::query()

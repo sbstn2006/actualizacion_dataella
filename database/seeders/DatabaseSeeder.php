@@ -16,6 +16,7 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         $this->call(RbacSeeder::class);
+        $this->call(ProjectModuleSeeder::class);
 
         // User::factory(10)->create();
 

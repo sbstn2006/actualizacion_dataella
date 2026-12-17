@@ -15,6 +15,8 @@ class Module extends Model
 {
     public const string URL_SHORTENER_DEMO_CODE = 'url-shortener-demo';
 
+    public const string PROJECTS_CODE = 'proyectos-dataella';
+
     /** @use HasFactory<ModuleFactory> */
     use HasFactory;
 

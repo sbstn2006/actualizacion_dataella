@@ -199,8 +199,17 @@ class OtpChallengeService
                 ->lockForUpdate()
                 ->first();
 
-            if ($user === null || $challenge === null || ! hash_equals($challenge->challenge_token, $token)) {
+            if ($user === null || $challenge === null) {
                 return OtpChallengeStatus::Unavailable;
+            }
+
+            if (! hash_equals($challenge->challenge_token, $token)) {
+                return $user->isActive()
+                    && $challenge->invalidated_at === null
+                    && $challenge->consumed_at === null
+                    && $challenge->sent_at !== null
+                        ? OtpChallengeStatus::Invalid
+                        : OtpChallengeStatus::Unavailable;
             }
 
             if (! $user->isActive()) {

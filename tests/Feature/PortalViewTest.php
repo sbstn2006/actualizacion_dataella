@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\IdentityType;
 use App\Enums\RecordStatus;
 use App\Enums\RoleCode;
+use App\Models\Company;
 use App\Models\Module;
 use App\Models\Role;
 use App\Models\User;
@@ -86,27 +87,39 @@ class PortalViewTest extends TestCase
 
     public function test_module_routes_reject_unknown_modules_and_unassigned_identities(): void
     {
+        $company = Company::factory()->create();
         $module = Module::factory()->create(['code' => 'proyectos-dataella']);
         $companyUser = User::factory()->active()->create([
             'identity_type' => IdentityType::CompanyEmployee->value,
+            'company_id' => $company->getKey(),
         ]);
         $dataellaEmployee = User::factory()->active()->create([
             'identity_type' => IdentityType::DataellaEmployee->value,
         ]);
 
-        $this->actingAs($companyUser)
+        $this->withSession(['auth.company_id' => (int) $company->getKey()])
+            ->actingAs($companyUser)
             ->get(route('modulo', $module->code))
+            ->assertRedirect(route('projects.index'));
+
+        $this->actingAs($companyUser)
+            ->get(route('projects.index'))
             ->assertForbidden();
 
-        $this->actingAs($dataellaEmployee)
+        $this->withSession(['auth.company_id' => null])
+            ->actingAs($dataellaEmployee)
             ->get(route('modulo', $module->code))
+            ->assertRedirect(route('projects.index'));
+        $this->actingAs($dataellaEmployee)
+            ->get(route('projects.index'))
             ->assertForbidden();
 
         $this->actingAs($dataellaEmployee)
             ->get(route('modulo', 'proyectos-configuracion'))
             ->assertForbidden();
 
-        $this->actingAs($companyUser)
+        $this->withSession(['auth.company_id' => (int) $company->getKey()])
+            ->actingAs($companyUser)
             ->get('/?modulo=proyectos-dataella')
             ->assertRedirect(route('modulo', $module->code));
 
@@ -125,8 +138,12 @@ class PortalViewTest extends TestCase
         $whiteLabelUser = User::factory()->active()->create([
             'identity_type' => IdentityType::WhiteLabelEndUser->value,
         ]);
+        $this->flushSession();
         $this->actingAs($whiteLabelUser)
             ->get(route('modulo', $module->code))
+            ->assertRedirect(route('projects.index'));
+        $this->actingAs($whiteLabelUser)
+            ->get(route('projects.index'))
             ->assertForbidden();
     }
 
@@ -169,11 +186,13 @@ class PortalViewTest extends TestCase
 
         $this->actingAs($root)
             ->get(route('modulo', 'proyectos-configuracion'))
+            ->assertRedirect(route('project-configurations.index'));
+
+        $this->actingAs($root)
+            ->get(route('project-configurations.index'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->component('Inicio')
-                ->where('activeModule', 'proyectos-configuracion')
-                ->where('moduleName', 'Proyectos Configuración'));
+                ->component('Projects/Configuration'));
 
         $this->actingAs($root)
             ->get(route('modulo', $inactiveModule->code))

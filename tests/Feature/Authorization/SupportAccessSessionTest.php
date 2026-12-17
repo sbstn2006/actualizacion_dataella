@@ -38,7 +38,7 @@ class SupportAccessSessionTest extends TestCase
         $this->coverModule($root, $company, $module);
         $this->assignModuleAndAction($administrator, $company, $target, $module, $action);
 
-        $this->actingAs($root)
+        $this->actingAsWithCompanyContext($root)
             ->post(route('admin.companies.support-sessions.store', $company->getKey()), [
                 'support_user_id' => $support->getKey(),
                 'target_user_id' => $target->getKey(),
@@ -66,16 +66,16 @@ class SupportAccessSessionTest extends TestCase
             'action' => SupportAccessSessionEventAction::Created->value,
         ]);
 
-        $this->actingAs($root)
+        $this->actingAsWithCompanyContext($root)
             ->get(route('admin.companies.support-sessions.index', $company->getKey()))
             ->assertOk()
             ->assertInertia(fn ($page) => $page->where('sessions.0.status', 'active'));
-        $this->actingAs($support)
+        $this->actingAsWithCompanyContext($support)
             ->get(route('support.sessions.index'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page->where('sessions.0.status', 'active'));
 
-        $this->actingAs($support)
+        $this->actingAsWithCompanyContext($support)
             ->get(route('support.sessions.modules.show', [
                 'sessionId' => $session->getKey(),
                 'moduleId' => $module->getKey(),
@@ -96,7 +96,7 @@ class SupportAccessSessionTest extends TestCase
         $this->assertSame((int) $module->getKey(), app(UserAccessAssignmentService::class)
             ->effectiveAssignmentsFor($target, $company)[0]['id']);
 
-        $this->actingAs($root)
+        $this->actingAsWithCompanyContext($root)
             ->patch(route('admin.companies.support-sessions.revoke', [
                 'companyId' => $company->getKey(),
                 'sessionId' => $session->getKey(),
@@ -108,7 +108,7 @@ class SupportAccessSessionTest extends TestCase
             'revoked_by_user_id' => $root->getKey(),
             'revocation_reason' => 'La incidencia fue resuelta.',
         ]);
-        $this->actingAs($support)
+        $this->actingAsWithCompanyContext($support)
             ->get(route('support.sessions.modules.show', [
                 'sessionId' => $session->getKey(),
                 'moduleId' => $module->getKey(),
@@ -142,39 +142,39 @@ class SupportAccessSessionTest extends TestCase
             'reason' => 'Prueba de alcance no válido.',
         ];
 
-        $this->actingAs($root)
+        $this->actingAsWithCompanyContext($root)
             ->postJson(route('admin.companies.support-sessions.store', $company->getKey()), $payload)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('module_ids');
 
         $payload['module_ids'] = [$selectedModule->getKey()];
         $payload['action_ids'] = [$foreignAction->getKey()];
-        $this->actingAs($root)
+        $this->actingAsWithCompanyContext($root)
             ->postJson(route('admin.companies.support-sessions.store', $company->getKey()), $payload)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('action_ids');
 
-        $this->actingAs($administrator)
+        $this->actingAsWithCompanyContext($administrator)
             ->get(route('admin.companies.support-sessions.index', $company->getKey()))
             ->assertForbidden();
-        $this->actingAs($support)
+        $this->actingAsWithCompanyContext($support)
             ->postJson(route('admin.companies.support-sessions.store', $company->getKey()), $payload)
             ->assertForbidden();
 
         $unauthorizedAdministrator = $this->userWithRole(RoleCode::DataellaAdministrator);
-        $this->actingAs($unauthorizedAdministrator)
+        $this->actingAsWithCompanyContext($unauthorizedAdministrator)
             ->get(route('admin.companies.support-sessions.index', $company->getKey()))
             ->assertNotFound();
 
         $payload['module_ids'] = [$selectedModule->getKey()];
         $payload['action_ids'] = [$selectedAction->getKey()];
-        $this->actingAs($root)
+        $this->actingAsWithCompanyContext($root)
             ->post(route('admin.companies.support-sessions.store', $company->getKey()), $payload)
             ->assertRedirect()
             ->assertSessionHasNoErrors();
         $session = SupportAccessSession::query()->latest('id')->firstOrFail();
         $this->travelTo('2026-01-15 13:00:00');
-        $this->actingAs($support)
+        $this->actingAsWithCompanyContext($support)
             ->get(route('support.sessions.modules.show', [
                 'sessionId' => $session->getKey(),
                 'moduleId' => $selectedModule->getKey(),
@@ -186,7 +186,7 @@ class SupportAccessSessionTest extends TestCase
             'action' => SupportAccessSessionEventAction::AccessDenied->value,
             'reason' => 'La autorización temporal de soporte venció.',
         ]);
-        $this->actingAs($support)
+        $this->actingAsWithCompanyContext($support)
             ->patch(route('support.sessions.close', $session->getKey()), [
                 'reason' => 'Trabajo concluido.',
             ])
@@ -220,7 +220,7 @@ class SupportAccessSessionTest extends TestCase
             'assigned_by_user_id' => $root->getKey(),
         ]);
 
-        $this->actingAs($administrator)
+        $this->actingAsWithCompanyContext($administrator)
             ->post(route('admin.companies.support-sessions.store', $company->getKey()), [
                 'support_user_id' => $support->getKey(),
                 'target_user_id' => $target->getKey(),
@@ -238,13 +238,13 @@ class SupportAccessSessionTest extends TestCase
             'revoked_by_user_id' => $root->getKey(),
             'revocation_reason' => 'Fin del alcance administrativo.',
         ])->save();
-        $this->actingAs($support)
+        $this->actingAsWithCompanyContext($support)
             ->get(route('support.sessions.modules.show', [
                 'sessionId' => $session->getKey(),
                 'moduleId' => $module->getKey(),
             ]))
             ->assertForbidden();
-        $this->actingAs($support)
+        $this->actingAsWithCompanyContext($support)
             ->get(route('support.sessions.index'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page->where('sessions.0.status', 'invalid'));
@@ -266,7 +266,7 @@ class SupportAccessSessionTest extends TestCase
         $administrator = $this->companyUser(RoleCode::CompanyAdministrator, $company);
         $this->assignModuleAndAction($administrator, $company, $target, $module, $action);
 
-        $this->actingAs($root)
+        $this->actingAsWithCompanyContext($root)
             ->post(route('admin.companies.support-sessions.store', $company->getKey()), [
                 'support_user_id' => $support->getKey(),
                 'target_user_id' => $target->getKey(),
@@ -279,16 +279,16 @@ class SupportAccessSessionTest extends TestCase
             ->assertSessionHasNoErrors();
         $session = SupportAccessSession::query()->latest('id')->firstOrFail();
 
-        $this->actingAs($otherSupport)
+        $this->actingAsWithCompanyContext($otherSupport)
             ->get(route('support.sessions.show', $session->getKey()))
             ->assertNotFound();
-        $this->actingAs($root)
+        $this->actingAsWithCompanyContext($root)
             ->get(route('admin.companies.support-sessions.index', $otherCompany->getKey()))
             ->assertOk()
             ->assertInertia(fn ($page) => $page->where('sessions', []));
 
         $this->travelTo('2026-01-15 12:30:00');
-        $this->actingAs($support)
+        $this->actingAsWithCompanyContext($support)
             ->get(route('support.sessions.modules.show', [
                 'sessionId' => $session->getKey(),
                 'moduleId' => $module->getKey(),
@@ -310,7 +310,7 @@ class SupportAccessSessionTest extends TestCase
         );
 
         $this->assertFalse(app(UserAccessAssignmentService::class)->canUseModule($target, (int) $module->getKey()));
-        $this->actingAs($root)
+        $this->actingAsWithCompanyContext($root)
             ->getJson(route('admin.companies.support-sessions.scope', [
                 'companyId' => $company->getKey(),
                 'targetUserId' => $target->getKey(),
@@ -351,14 +351,14 @@ class SupportAccessSessionTest extends TestCase
         Module $module,
         ModuleAction $action,
     ): void {
-        $this->actingAs($administrator)
+        $this->actingAsWithCompanyContext($administrator)
             ->post(route('admin.companies.user-access.modules.assign', [
                 'companyId' => $company->getKey(),
                 'userId' => $target->getKey(),
                 'moduleId' => $module->getKey(),
             ]), ['reason' => 'Asignación para soporte'])
             ->assertRedirect();
-        $this->actingAs($administrator)
+        $this->actingAsWithCompanyContext($administrator)
             ->post(route('admin.companies.user-access.actions.assign', [
                 'companyId' => $company->getKey(),
                 'userId' => $target->getKey(),
@@ -386,5 +386,15 @@ class SupportAccessSessionTest extends TestCase
         $user->save();
 
         return $user;
+    }
+
+    private function actingAsWithCompanyContext(User $user): static
+    {
+        $companyId = $user->identity_type === IdentityType::CompanyEmployee
+            ? $user->company_id
+            : null;
+
+        return $this->withSession(['auth.company_id' => $companyId])
+            ->actingAs($user);
     }
 }

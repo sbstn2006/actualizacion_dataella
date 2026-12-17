@@ -18,6 +18,10 @@ enum SystemPermissionCode: string
 
     case PurchaseOrdersManage = 'purchase_orders.manage';
 
+    case ProjectsManage = 'projects.manage';
+
+    case ProjectReportsView = 'project_reports.view';
+
     case CommercialUsersCreate = 'commercial_users.create';
 
     case CommercialUsersRoleAssign = 'commercial_users.role.assign';
@@ -37,6 +41,8 @@ enum SystemPermissionCode: string
         return in_array($this, [
             self::DataellaUsersView,
             self::DataellaUsersRolesAssign,
+            self::ProjectsManage,
+            self::ProjectReportsView,
         ], true);
     }
 
@@ -56,7 +62,9 @@ enum SystemPermissionCode: string
                 RoleCode::DataellaAdministrator->value,
             ],
             self::CommercialPortfolioManage,
-            self::PurchaseOrdersManage => [
+            self::PurchaseOrdersManage,
+            self::ProjectsManage,
+            self::ProjectReportsView => [
                 RoleCode::Root->value,
                 RoleCode::DataellaAdministrator->value,
                 RoleCode::DataellaCommercial->value,

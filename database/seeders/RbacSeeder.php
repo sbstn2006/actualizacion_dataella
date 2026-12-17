@@ -92,6 +92,14 @@ class RbacSeeder extends Seeder
                 'name' => 'Gestionar órdenes de compra',
                 'description' => 'Gestionar órdenes de compra y renovaciones dentro del ámbito autorizado.',
             ],
+            SystemPermissionCode::ProjectsManage->value => [
+                'name' => 'Gestionar proyectos',
+                'description' => 'Crear y administrar proyectos, requerimientos y archivos dentro del ámbito autorizado.',
+            ],
+            SystemPermissionCode::ProjectReportsView->value => [
+                'name' => 'Consultar informes de proyectos',
+                'description' => 'Consultar informes de proyectos y métricas de negocio dentro del ámbito autorizado.',
+            ],
             SystemPermissionCode::CommercialUsersCreate->value => [
                 'name' => 'Crear usuarios comerciales',
                 'description' => 'Crear identidades comerciales mediante una operación administrativa autorizada.',

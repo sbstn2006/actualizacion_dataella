@@ -1328,7 +1328,7 @@ class AuthTest extends TestCase
             $channelPayload = ['channel' => 'email'];
 
             if (isset($credentials['_token'])) {
-                $channelPayload['_token'] = $credentials['_token'];
+                $channelPayload['_token'] = session()->token();
             }
 
             return $this->post(route('otp.channels.post'), $channelPayload);

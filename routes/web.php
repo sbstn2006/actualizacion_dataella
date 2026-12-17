@@ -23,6 +23,10 @@ use App\Http\Controllers\CatalogoController;
 use App\Http\Controllers\OrdenCompraController;
 use App\Http\Controllers\PhoneContactController;
 use App\Http\Controllers\PresupuestoController;
+use App\Http\Controllers\ProjectAttachmentController;
+use App\Http\Controllers\ProjectConfigurationController;
+use App\Http\Controllers\ProjectController;
+use App\Http\Controllers\ProjectReportController;
 use App\Models\Company;
 use App\Models\Module;
 use App\Models\User;
@@ -239,7 +243,6 @@ Route::middleware(['auth', 'user.active'])->group(function () {
             ->name('contracts.store');
         Route::get('/{companyId}/user-access', [UserModuleAssignmentController::class, 'index'])
             ->whereNumber('companyId')
-            ->middleware('can:clients.manage')
             ->name('user-access.index');
         Route::get('/{companyId}/support-sessions', [SupportAccessSessionController::class, 'index'])
             ->whereNumber('companyId')
@@ -259,23 +262,23 @@ Route::middleware(['auth', 'user.active'])->group(function () {
             ->name('support-sessions.revoke');
         Route::post('/{companyId}/users/associate', [UserModuleAssignmentController::class, 'associate'])
             ->whereNumber('companyId')
-            ->middleware('can:clients.manage')
+            ->middleware(['can:company_users.manage', 'can:user_module_assignments.manage'])
             ->name('user-access.users.associate');
         Route::post('/{companyId}/users/{userId}/modules/{moduleId}', [UserModuleAssignmentController::class, 'assignModule'])
             ->whereNumber(['companyId', 'userId', 'moduleId'])
-            ->middleware('can:clients.manage')
+            ->middleware(['can:company_users.manage', 'can:user_module_assignments.manage'])
             ->name('user-access.modules.assign');
         Route::patch('/{companyId}/users/{userId}/modules/{moduleId}/revoke', [UserModuleAssignmentController::class, 'revokeModule'])
             ->whereNumber(['companyId', 'userId', 'moduleId'])
-            ->middleware('can:clients.manage')
+            ->middleware(['can:company_users.manage', 'can:user_module_assignments.manage'])
             ->name('user-access.modules.revoke');
         Route::post('/{companyId}/users/{userId}/modules/{moduleId}/actions/{actionId}', [UserModuleAssignmentController::class, 'assignAction'])
             ->whereNumber(['companyId', 'userId', 'moduleId', 'actionId'])
-            ->middleware('can:clients.manage')
+            ->middleware(['can:company_users.manage', 'can:user_module_assignments.manage'])
             ->name('user-access.actions.assign');
         Route::patch('/{companyId}/users/{userId}/modules/{moduleId}/actions/{actionId}/revoke', [UserModuleAssignmentController::class, 'revokeAction'])
             ->whereNumber(['companyId', 'userId', 'moduleId', 'actionId'])
-            ->middleware('can:clients.manage')
+            ->middleware(['can:company_users.manage', 'can:user_module_assignments.manage'])
             ->name('user-access.actions.revoke');
     });
 
@@ -357,6 +360,52 @@ Route::middleware(['auth', 'user.active'])->group(function () {
             Route::patch('/{orden}/status', [OrdenCompraController::class, 'updateStatus'])->name('status.update');
         });
 
+    Route::prefix('projects')->name('projects.')->group(function (): void {
+        Route::get('/', [ProjectController::class, 'index'])->name('index');
+        Route::post('/', [ProjectController::class, 'store'])
+            ->middleware('can:projects.manage')
+            ->name('store');
+        Route::get('/{projectId}', [ProjectController::class, 'show'])
+            ->whereNumber('projectId')
+            ->name('show');
+        Route::patch('/{projectId}/status', [ProjectController::class, 'updateStatus'])
+            ->whereNumber('projectId')
+            ->middleware('can:projects.manage')
+            ->name('status.update');
+        Route::post('/{projectId}/requirements', [ProjectController::class, 'storeRequirement'])
+            ->whereNumber('projectId')
+            ->name('requirements.store');
+        Route::patch('/{projectId}/requirements/{requirementId}/status', [ProjectController::class, 'updateRequirementStatus'])
+            ->whereNumber(['projectId', 'requirementId'])
+            ->middleware('can:projects.manage')
+            ->name('requirements.status.update');
+        Route::post('/{projectId}/comments', [ProjectController::class, 'storeComment'])
+            ->whereNumber('projectId')
+            ->name('comments.store');
+        Route::post('/{projectId}/attachments', [ProjectAttachmentController::class, 'store'])
+            ->whereNumber('projectId')
+            ->name('attachments.store');
+        Route::get('/{projectId}/attachments/{attachmentId}', [ProjectAttachmentController::class, 'download'])
+            ->whereNumber(['projectId', 'attachmentId'])
+            ->name('attachments.download');
+    });
+
+    Route::prefix('project-configurations')->name('project-configurations.')
+        ->middleware('can:projects.manage')
+        ->group(function (): void {
+            Route::get('/', [ProjectConfigurationController::class, 'index'])->name('index');
+            Route::put('/{company}', [ProjectConfigurationController::class, 'update'])
+                ->whereNumber('company')
+                ->name('update');
+        });
+
+    Route::prefix('project-reports')->name('project-reports.')
+        ->middleware('can:project_reports.view')
+        ->group(function (): void {
+            Route::get('/', [ProjectReportController::class, 'index'])->name('index');
+            Route::get('/export', [ProjectReportController::class, 'export'])->name('export');
+        });
+
     Route::get('/perfil/telefono', [PhoneContactController::class, 'show'])->name('profile.phone');
     Route::post('/perfil/telefono', [PhoneContactController::class, 'store'])->name('profile.phone.store');
     Route::post('/perfil/telefono/verificar', [PhoneContactController::class, 'verify'])->name('profile.phone.verify');
@@ -432,6 +481,22 @@ Route::middleware(['auth', 'user.active'])->group(function () {
         $user = request()->user();
         $hasGlobalModuleAccess = $user instanceof User
             && $user->can(SystemPermissionCode::PlatformConfigure->value);
+        if (in_array($name, ['kanban', 'proyectos-dataella'], true)) {
+            return redirect()->route('projects.index');
+        }
+
+        if ($name === 'proyectos-configuracion'
+            && $user instanceof User
+            && $user->can(SystemPermissionCode::ProjectsManage->value)) {
+            return redirect()->route('project-configurations.index');
+        }
+
+        if ($name === 'reportes'
+            && $user instanceof User
+            && $user->can(SystemPermissionCode::ProjectReportsView->value)) {
+            return redirect()->route('project-reports.index');
+        }
+
         if ($user instanceof User
             && $user->identity_type === IdentityType::DataellaEmployee
             && $name === 'cliente'
