@@ -7,6 +7,7 @@ const props = defineProps({
   filters: { type: Object, default: () => ({ search: '' }) },
   categorias: { type: Array, default: () => [] },
   clasificaciones: { type: Array, default: () => [] },
+  tiposProceso: { type: Array, default: () => [] },
 });
 
 const page = usePage();
@@ -99,7 +100,7 @@ function paginationLabel(label) {
 
 <template>
   <div class="space-y-6 p-6">
-    <Head title="Catálogo y productos" />
+    <Head title="Catálogo" />
 
     <p v-if="flash.success" role="status" class="rounded bg-emerald-50 p-3 text-sm text-emerald-800">
       {{ flash.success }}
@@ -118,129 +119,154 @@ function paginationLabel(label) {
       </div>
 
       <form @submit.prevent="saveItem" class="space-y-5">
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div>
-            <input
-              type="text"
-              maxlength="60"
-              v-model="form.grupoES"
-              placeholder="Nombre en español"
-              class="w-full border-b py-2 text-sm focus:outline-none focus:border-red-900"
-              required
-            />
-            <div class="text-right text-xs text-gray-400 mt-1">{{ form.grupoES.length }} / 60</div>
+        <div class="space-y-6">
+          <!-- Fila 1: 3 idiomas -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+            <div>
+              <input
+                type="text"
+                maxlength="60"
+                v-model="form.grupoES"
+                placeholder="Nombre en español"
+                class="w-full border-0 border-b border-gray-300 bg-transparent px-0 py-2 text-sm text-gray-800 placeholder-gray-400 focus:border-red-900 focus:ring-0"
+              />
+              <div class="mt-1 text-right text-xs text-gray-400">
+                {{ (form.grupoES || '').length }} / 60
+              </div>
+            </div>
+
+            <div>
+              <input
+                type="text"
+                maxlength="60"
+                v-model="form.grupoEN"
+                placeholder="Nombre en ingles"
+                class="w-full border-0 border-b border-gray-300 bg-transparent px-0 py-2 text-sm text-gray-800 placeholder-gray-400 focus:border-red-900 focus:ring-0"
+              />
+              <div class="mt-1 text-right text-xs text-gray-400">
+                {{ (form.grupoEN || '').length }} / 60
+              </div>
+            </div>
+
+            <div>
+              <input
+                type="text"
+                maxlength="60"
+                v-model="form.grupoPT"
+                placeholder="Nombre en portugues"
+                class="w-full border-0 border-b border-gray-300 bg-transparent px-0 py-2 text-sm text-gray-800 placeholder-gray-400 focus:border-red-900 focus:ring-0"
+              />
+              <div class="mt-1 text-right text-xs text-gray-400">
+                {{ (form.grupoPT || '').length }} / 60
+              </div>
+            </div>
           </div>
 
-          <div>
-            <input
-              type="text"
-              maxlength="60"
-              v-model="form.grupoEN"
-              placeholder="Nombre en ingles"
-              class="w-full border-b py-2 text-sm focus:outline-none focus:border-red-900"
-            />
-            <div class="text-right text-xs text-gray-400 mt-1">{{ form.grupoEN.length }} / 60</div>
+          <!-- Fila 2: Clasificación y Precio -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-8 items-end">
+            <div>
+              <label class="block text-xs text-gray-400 mb-1">Clasificación</label>
+              <select
+                v-model="form.clasificacion"
+                class="w-full border-0 border-b border-gray-300 bg-transparent px-0 py-2 text-sm text-gray-800 focus:border-red-900 focus:ring-0"
+              >
+                <option value="">Seleccionar clasificacion...</option>
+                <option v-for="clf in clasificaciones" :key="clf.id" :value="clf.clasificacion ?? clf.nombre ?? clf.id">
+                  {{ clf.nombre ?? clf.descripcion ?? `Clasificación #${clf.id}` }}
+                </option>
+              </select>
+            </div>
+
+            <div>
+              <input
+                type="number"
+                step="any"
+                v-model="form.precio"
+                placeholder="Precio"
+                class="w-full border-0 border-b border-gray-300 bg-transparent px-0 py-2 text-sm text-gray-800 placeholder-gray-400 focus:border-red-900 focus:ring-0"
+              />
+            </div>
           </div>
 
-          <div>
-            <input
-              type="text"
-              maxlength="60"
-              v-model="form.grupoPT"
-              placeholder="Nombre en portugues"
-              class="w-full border-b py-2 text-sm focus:outline-none focus:border-red-900"
-            />
-            <div class="text-right text-xs text-gray-400 mt-1">{{ form.grupoPT.length }} / 60</div>
-          </div>
-        </div>
+          <!-- Fila 3: Categoría y Tipo -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-8 items-end">
+            <div>
+              <select
+                v-model="form.idCategoria"
+                class="w-full border-0 border-b border-gray-300 bg-transparent px-0 py-2 text-sm text-gray-800 focus:border-red-900 focus:ring-0"
+              >
+                <option value="">Categoría</option>
+                <option v-for="cat in categorias" :key="cat.id" :value="cat.id">
+                  {{ cat.nombreCategoria ?? cat.categoria ?? cat.nombre ?? cat.name ?? `Categoría #${cat.id}` }}
+                </option>
+              </select>
+            </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div>
-            <label class="block text-xs text-gray-500 mb-1">Clasificación</label>
-            <select v-model="form.clasificacion" class="w-full border-b py-2 text-sm bg-transparent">
-              <option value="">Seleccionar clasificacion...</option>
-              <option v-for="cl in clasificaciones" :key="cl.id" :value="cl.nombre ?? cl.name ?? cl.id">
-                {{ cl.nombre ?? cl.name ?? cl.id }}
-              </option>
-            </select>
-          </div>
-
-          <div>
-            <input
-              type="number"
-              step="any"
-              min="0"
-              v-model="form.precio"
-              placeholder="Precio"
-              class="w-full border-b py-2 text-sm focus:outline-none focus:border-red-900"
-            />
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div>
-            <select v-model="form.idCategoria" class="w-full border-b py-2 text-sm bg-transparent">
-              <option value="">Categoría</option>
-              <option v-for="cat in categorias" :key="cat.id" :value="cat.id">
-                {{ cat.nombreCategoria ?? cat.name ?? `Categoría #${cat.id}` }}
-              </option>
-            </select>
+            <div>
+              <select
+                v-model="form.idTipo"
+                class="w-full border-0 border-b border-gray-300 bg-transparent px-0 py-2 text-sm text-gray-800 focus:border-red-900 focus:ring-0"
+              >
+                <option value="">Tipo</option>
+                <option v-for="tipo in tiposProceso" :key="tipo.id" :value="tipo.id">
+                  {{ tipo.nombreTipo ?? tipo.tipoProceso ?? tipo.descripcion ?? `Tipo #${tipo.id}` }}
+                </option>
+              </select>
+            </div>
           </div>
 
-          <div>
-            <select v-model="form.idTipo" class="w-full border-b py-2 text-sm bg-transparent">
-              <option value="">Tipo</option>
-              <option value="1">Unidad / General</option>
-              <option value="2">Servicio / Recurrente</option>
-            </select>
+          <!-- Fila 4: Rango y Unidad medida -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div>
+              <input
+                type="text"
+                v-model="form.rango"
+                placeholder="Rango"
+                class="w-full border-0 border-b border-gray-300 bg-transparent px-0 py-2 text-sm text-gray-800 placeholder-gray-400 focus:border-red-900 focus:ring-0"
+              />
+            </div>
+
+            <div>
+              <input
+                type="text"
+                v-model="form.unidad_medida"
+                placeholder="Unidad medida"
+                class="w-full border-0 border-b border-gray-300 bg-transparent px-0 py-2 text-sm text-gray-800 placeholder-gray-400 focus:border-red-900 focus:ring-0"
+              />
+            </div>
           </div>
-        </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <!-- Fila 5: Observación -->
           <div>
-            <input
-              type="text"
-              v-model="form.rango"
-              placeholder="Rango"
-              class="w-full border-b py-2 text-sm focus:outline-none focus:border-red-900"
-            />
+            <textarea
+              rows="4"
+              maxlength="250"
+              v-model="form.observacion"
+              placeholder="Observación"
+              class="w-full rounded border border-gray-300 bg-white p-3 text-sm text-gray-800 placeholder-gray-400 focus:border-red-900 focus:ring-0"
+            ></textarea>
+            <div class="mt-1 text-right text-xs text-gray-400">
+              {{ (form.observacion || '').length }} / 250
+            </div>
           </div>
 
-          <div>
-            <input
-              type="text"
-              v-model="form.unidad_medida"
-              placeholder="Unidad medida"
-              class="w-full border-b py-2 text-sm focus:outline-none focus:border-red-900"
-            />
+          <!-- Botones -->
+          <div class="flex justify-end gap-2 pt-2 border-t border-gray-100">
+            <button
+              type="button"
+              @click="resetForm"
+              class="inline-flex items-center gap-1.5 rounded bg-slate-600 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-white hover:bg-slate-700"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              @click="submitForm"
+              class="inline-flex items-center gap-1.5 rounded bg-red-900 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-white hover:bg-red-950"
+            >
+              Guardar
+            </button>
           </div>
-        </div>
-
-        <div>
-          <textarea
-            rows="3"
-            maxlength="250"
-            v-model="form.observacion"
-            placeholder="Observación"
-            class="w-full border rounded p-3 text-sm focus:outline-none focus:border-red-900"
-          ></textarea>
-          <div class="text-right text-xs text-gray-400 mt-1">{{ form.observacion.length }} / 250</div>
-        </div>
-
-        <div class="flex justify-end gap-3 pt-2">
-          <button
-            type="button"
-            @click="resetForm"
-            class="px-4 py-2 rounded bg-gray-500 text-white text-xs font-semibold"
-          >
-            CANCELAR
-          </button>
-          <button
-            type="submit"
-            class="px-4 py-2 rounded bg-red-900 text-white text-xs font-semibold"
-          >
-            GUARDAR
-          </button>
         </div>
       </form>
     </div>

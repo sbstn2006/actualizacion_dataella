@@ -471,6 +471,7 @@ Route::middleware(['auth', 'user.active'])->group(function () {
         $catalogModuleRoutes = [
             'acciones' => 'admin.actions.index',
             'categoria' => 'admin.categories.index',
+            
         ];
 
         if ($user instanceof User

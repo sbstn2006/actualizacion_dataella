@@ -27,12 +27,14 @@ class CatalogoController extends Controller
 
         $categorias = DB::table('categoria')->orderBy('id')->get();
         $clasificaciones = DB::table('clasificaion_list')->orderBy('id')->get();
+        $tiposProceso = DB::table('tipoproceso')->orderBy('id')->get();
 
         return Inertia::render('Catalogo/Index', [
             'items' => $items,
             'filters' => ['search' => $search],
             'categorias' => $categorias,
             'clasificaciones' => $clasificaciones,
+            'tiposProceso' => $tiposProceso,
         ]);
     }
 
