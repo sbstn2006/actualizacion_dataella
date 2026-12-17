@@ -138,6 +138,8 @@ php artisan schedule:list
 
 El comando `phone-verification:process-dispatches` puede enviar SMS si hay despachos elegibles y el proveedor real está habilitado. Inicia `php artisan schedule:work` solo cuando lo necesites y después de confirmar el entorno y la configuración del proveedor. No ejecutes simultáneamente más de un scheduler para el mismo entorno.
 
+Para preparar la aplicación en hosting compartido, consulta la [guía de despliegue para cPanel](./DEPLOYMENT-CPANEL.md) y la plantilla [.env.production.example](./.env.production.example).
+
 ## Pruebas
 
 PHPUnit está configurado para usar MySQL/MariaDB en `127.0.0.1:3306`, base `dataella_test`. Crea una base **local, vacía y desechable** antes de ejecutar la suite; `RefreshDatabase` modifica su esquema y datos.
