@@ -91,7 +91,7 @@ function saveOrden() {
     .join(' | ');
 
   router.post(
-    '/ordenes-compra',
+    '/orden-de-compra',
     {
       idCliente: form.idCliente ? Number(form.idCliente) : null,
       idPresupuesto: form.idPresupuesto ? Number(form.idPresupuesto) : null,
@@ -107,7 +107,7 @@ function saveOrden() {
 
 function applyListFilter() {
   router.get(
-    '/ordenes-compra',
+    '/orden-de-compra',
     { idCliente: listFilter.idCliente || undefined },
     { preserveState: true, replace: true }
   );
@@ -115,7 +115,7 @@ function applyListFilter() {
 
 function clearListFilter() {
   listFilter.idCliente = '';
-  router.get('/ordenes-compra', {}, { preserveState: true, replace: true });
+  router.get('/orden-de-compra', {}, { preserveState: true, replace: true });
 }
 </script>
 

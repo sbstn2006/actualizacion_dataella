@@ -347,11 +347,14 @@ Route::middleware(['auth', 'user.active'])->group(function () {
                 ->whereNumber('catalogo')
                 ->name('update');
         });
-    
-    Route::prefix('orden-de-compra')->name('orden-de-compra.')->group(function () {
-        Route::get('/', [OrdenCompraController::class, 'index'])->name('index');
-        Route::post('/', [OrdenCompraController::class, 'store'])->name('store');
-        Route::patch('/{orden}/status', [OrdenCompraController::class, 'updateStatus'])->name('status.update');
+
+    Route::prefix('orden-de-compra')
+        ->name('orden-de-compra.')
+        ->middleware('can:purchase_orders.manage')
+        ->group(function (): void {
+            Route::get('/', [OrdenCompraController::class, 'index'])->name('index');
+            Route::post('/', [OrdenCompraController::class, 'store'])->name('store');
+            Route::patch('/{orden}/status', [OrdenCompraController::class, 'updateStatus'])->name('status.update');
         });
 
     Route::get('/perfil/telefono', [PhoneContactController::class, 'show'])->name('profile.phone');
@@ -455,10 +458,7 @@ Route::middleware(['auth', 'user.active'])->group(function () {
         if ($user instanceof User
             && $user->identity_type === IdentityType::DataellaEmployee
             && $name === 'orden-de-compra'
-            && ($user->can(SystemPermissionCode::PurchaseOrdersManage->value)
-                || $user->can(SystemPermissionCode::CommercialPortfolioManage->value)
-                || $user->can(SystemPermissionCode::ClientsManage->value)
-                || $hasGlobalModuleAccess)) {
+            && $user->can(SystemPermissionCode::PurchaseOrdersManage->value)) {
             return redirect()->route('orden-de-compra.index');
         }
 
@@ -471,7 +471,6 @@ Route::middleware(['auth', 'user.active'])->group(function () {
         $catalogModuleRoutes = [
             'acciones' => 'admin.actions.index',
             'categoria' => 'admin.categories.index',
-            
         ];
 
         if ($user instanceof User
